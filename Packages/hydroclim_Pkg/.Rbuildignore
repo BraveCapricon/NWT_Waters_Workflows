@@ -1,0 +1,10 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^\.Rhistory$
+^notebook.*
+^data-raw$
+^dev$
+^README\.Rmd$
+^LICENSE\.md$
+^doc$
+^Meta$

@@ -1,0 +1,45 @@
+Package: nwtclimate
+Type: Package
+Title: Stitched and Merged Climate Dataset for the Northwest Territories
+Version: 0.0.1.0
+Authors@R: c(
+    person("Ryan", "Connon", role = "aut"),
+    person("Emma", "Gregory", role = "ctb"),
+    person("Maude", "Auclair", role = "ctb"),
+    person("Jad", "Saade", role = c("ctb", "cre"),
+           email = "nwtwaters@gov.nt.ca"),
+    person("Government of the Northwest Territories", role = "cph",
+           comment = "Water Monitoring and Stewardship Division - Hydrology Section")
+    )
+Description: Tools to download, update, filter, stitch and merge Environment
+    and Climate Change Canada (ECCC) climate station data for communities in
+    and around the Northwest Territories, combine them with GNWT and FTS360
+    station data, apply quality-control flags, and summarize the results into
+    daily records.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends:
+    R (>= 4.1.0)
+Imports:
+    dplyr,
+    fasstr,
+    httr,
+    jsonlite,
+    lubridate,
+    magrittr,
+    purrr,
+    stats,
+    stringr,
+    tidyr,
+    utils,
+    weathercan,
+    zoo
+Suggests:
+    odbc,
+    readr,
+    readxl
+Remotes:
+    ropensci/weathercan
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.1
+RoxygenNote: 7.3.2

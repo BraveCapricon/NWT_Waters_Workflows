@@ -1,0 +1,59 @@
+Package: hydroclim
+Type: Package
+Title: Calculate and Plot Hydroclimate Data for the Northwest Territories
+Version: 0.1.0
+Authors@R: c(
+    person("Ryan", "Connon", , "ryan_connon@gov.nt.ca", role = "aut",
+           comment = c(ORCID = "0000-0002-2420-3609")),
+    person("Emma", "Riley", role = "ctb"),
+    person("Maude", "Auclair", role = "ctb"),
+    person("Jad", "Saade", role = c("ctb", "cre"),
+           email = "nwtwaters@gov.nt.ca"),
+    person("Government of the Northwest Territories", role = "cph",
+           comment = "Water Monitoring and Stewardship Division - Hydrology Section")
+    )
+Description: Calculate and visualize real time hydroclimatic data in Canada,
+    with an emphasis on the Northwest Territories. Hydrometric data come from
+    HYDAT and the ECCC real-time web service (via 'tidyhydat'); a vetted user
+    ID is necessary to access real-time hydrometric data. Climate data come
+    from the merged ECCC climate dataset produced by the 'nwtclimate' package.
+    Produces the hydrographs, monthly boxplots, cumulative precipitation plots
+    and lake-level time series used in the NWT monthly water bulletin.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends:
+    R (>= 4.1.0)
+Imports:
+    dplyr (>= 1.1.2),
+    fasstr (>= 0.5.1),
+    ggplot2 (>= 3.4.2),
+    grDevices,
+    lubridate (>= 1.9.2),
+    magrittr (>= 2.0.3),
+    methods,
+    nwtclimate,
+    scales,
+    stats,
+    tibble,
+    tidyhydat (>= 0.6.0),
+    tidyr,
+    tools,
+    utils
+Suggests:
+    htmlwidgets,
+    Kendall,
+    knitr,
+    leaflet,
+    rmarkdown,
+    sf,
+    sp,
+    stringr,
+    trend,
+    viridis,
+    weathercan,
+    webshot
+Remotes:
+    local::C:/Users/jad_saade/Documents/NWT_Waters_Scripts/Packages/nwtclimate_Pkg
+VignetteBuilder: knitr
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2

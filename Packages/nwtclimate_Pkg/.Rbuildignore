@@ -1,0 +1,7 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^notebook.*
+^scripts$
+^data-raw$
+^README\.Rmd$
+^LICENSE\.md$
