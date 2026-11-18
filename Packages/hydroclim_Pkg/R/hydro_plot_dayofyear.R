@@ -6,6 +6,8 @@
 #' @param historic_min First year used for the historic statistics (`NA` = start of record).
 #' @param historic_max Last year used for the historic statistics. Default:
 #'   current year - 2 (final HYDAT data are about two years behind).
+#' @param title Logical. Show a plot title of the form
+#'   `"STATION NAME (station number)"`? Default `FALSE`.
 #' @param historic Logical. Draw the historic ribbons (min-max, 10-90th,
 #'   25-75th percentiles)?
 #' @param log_scale Logical. Log y-axis (flow only).
@@ -33,6 +35,7 @@ hydro_plot_dayofyear <- function(
     historic_min = NA, # historic min in range of years to calculate between them to statistics (quartiles)
     historic_max = lubridate::year(Sys.Date()) - 2, # last year of the historic statistics (was fixed at 2024; final HYDAT data are ~2 years behind)
     water_year_start = 1,
+    title = FALSE, # TRUE adds title "STATION NAME (station number)"
     historic = TRUE,
     log_scale = FALSE,
     start_month = 1,
@@ -91,7 +94,11 @@ hydro_plot_dayofyear <- function(
 
   period_string <- paste(periods, collapse = "; ")
 
-  title_text <- paste0(station$STATION_NAME, " (", station_number, ")")
+  title_text <- if (isTRUE(title)) {
+    paste0(toupper(station$STATION_NAME), " (", station_number, ")")
+  } else {
+    NULL # no title
+  }
 
   subtitle_text <- paste0(
     "Record Length: ", record_length,
@@ -131,7 +138,7 @@ hydro_plot_dayofyear <- function(
   plot <- ggplot2::ggplot(daily_stats,
                           ggplot2::aes(x = DayofYear, y = Value)) +
     ggplot2::theme_classic() +
-    ggplot2::labs(#title = title_text,
+    ggplot2::labs(title = title_text,
                   subtitle = subtitle_text,
                   x = "Month"
     ) +

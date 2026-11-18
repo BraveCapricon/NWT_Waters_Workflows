@@ -262,7 +262,7 @@ if (report_ok) {
 if (run_examples) {
 
   ## 5.1 Hydrograph for any station / years / window (interactive with plotly) -----
-  p <- hydroclim::hydro_plot_dayofyear(station_number = "10MC003", parameter = "level",
+  p <- hydroclim::hydro_plot_dayofyear(station_number = "10MC003", parameter = "level", title = FALSE,
                             select_years = c(season_year - 1, season_year), historic_max = season_year - 2,
                             start_month = 5, start_day = 1, end_month = 7, end_day = 1,
                             line_colours = c("dodgerblue", "blue4"), save = FALSE)

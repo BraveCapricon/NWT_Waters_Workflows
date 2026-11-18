@@ -134,6 +134,7 @@ if (run_hydro_plots) {
         hydroclim::hydro_plot_dayofyear(
           station_number = i,
           parameter = param,
+          title = FALSE,
           select_years = s$hydro_years,
           historic_max = s$historic_max,
           line_colours = c("dodgerblue", "blue4"),
@@ -147,6 +148,7 @@ if (run_hydro_plots) {
           hydroclim::hydro_plot_dayofyear(
             station_number = i,
             parameter = param,
+            title = FALSE,
             select_years = s$hydro_years,
             historic_max = s$historic_max,
             line_colours = c("dodgerblue", "blue4"),
@@ -187,6 +189,7 @@ if (run_examples) {
   print(hydroclim::hydro_plot_dayofyear(
     station_number = "07KC005",
     parameter = "flow",
+    title = FALSE,
     select_years = s$hydro_years,
     # select_years = c(2007, 2011, 2015),
     # start_month = 10, start_day = 25, end_month = 11, end_day = 24,
@@ -209,6 +212,7 @@ if (run_examples) {
         print(hydroclim::hydro_plot_dayofyear(
           station_number = station,
           parameter = param,
+          title = FALSE,
           select_years = c(2012, s$hydro_years),
           line_colours = c("grey40", "dodgerblue", "blue4"),
           save = FALSE

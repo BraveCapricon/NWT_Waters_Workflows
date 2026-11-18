@@ -12,6 +12,7 @@ hydro_plot_dayofyear(
   historic_min = NA,
   historic_max = lubridate::year(Sys.Date()) - 2,
   water_year_start = 1,
+  title = FALSE,
   historic = TRUE,
   log_scale = FALSE,
   start_month = 1,
@@ -51,6 +52,9 @@ hydro_plot_dayofyear(
 current year - 2 (final HYDAT data are about two years behind).}
 
 \item{water_year_start}{Integer month (1-12) the water year starts in.}
+
+\item{title}{Logical. Show a plot title of the form
+\code{"STATION NAME (station number)"}? Default \code{FALSE}.}
 
 \item{historic}{Logical. Draw the historic ribbons (min-max, 10-90th,
 25-75th percentiles)?}
