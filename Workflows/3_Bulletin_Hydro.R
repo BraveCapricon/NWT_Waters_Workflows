@@ -37,7 +37,7 @@ run_lake_timeseries <- TRUE
 run_examples        <- FALSE # one-off example plots (section 4)
 
 # Years for today (see ?bulletin_settings)
-s <- bulletin_settings()
+s <- hydroclim::bulletin_settings()
 print(s)
 
 dir.create(save_path, recursive = TRUE, showWarnings = FALSE)
@@ -131,7 +131,7 @@ if (run_hydro_plots) {
         is_post_bennett <- i %in% post_bennett
 
         # Full record (for post-Bennett sites saved with a _FullRecord suffix)
-        hydro_plot_dayofyear(
+        hydroclim::hydro_plot_dayofyear(
           station_number = i,
           parameter = param,
           select_years = s$hydro_years,
@@ -144,7 +144,7 @@ if (run_hydro_plots) {
 
         # Post-Bennett Dam version (statistics from 1972 onwards)
         if (is_post_bennett) {
-          hydro_plot_dayofyear(
+          hydroclim::hydro_plot_dayofyear(
             station_number = i,
             parameter = param,
             select_years = s$hydro_years,
@@ -172,9 +172,9 @@ if (run_hydro_plots) {
 # 25-75th and 10-90th percentile bands.
 
 if (run_lake_timeseries) {
-  tryCatch(print(GSL_Timeseries(save_path = save_path)), # 07SB001 since 1934 -> GSL_Timeseries_since1934_<date>.png
+  tryCatch(print(hydroclim::GSL_Timeseries(save_path = save_path)), # 07SB001 since 1934 -> GSL_Timeseries_since1934_<date>.png
            error = function(e) cat("ERROR [ GSL time series ] :", conditionMessage(e), "\n"))
-  tryCatch(print(GBL_Timeseries(save_path = save_path)), # 10JE002 since 1983 -> GBL_Timeseries_since1983_<date>.png
+  tryCatch(print(hydroclim::GBL_Timeseries(save_path = save_path)), # 10JE002 since 1983 -> GBL_Timeseries_since1983_<date>.png
            error = function(e) cat("ERROR [ GBL time series ] :", conditionMessage(e), "\n"))
 }
 
@@ -184,7 +184,7 @@ if (run_lake_timeseries) {
 if (run_examples) {
 
   ## 4.1 Single hydrograph, custom years / window, not saved -----
-  print(hydro_plot_dayofyear(
+  print(hydroclim::hydro_plot_dayofyear(
     station_number = "07KC005",
     parameter = "flow",
     select_years = s$hydro_years,
@@ -206,7 +206,7 @@ if (run_examples) {
   for (station in stations_Liard) {
     for (param in c("level", "flow")) {
       tryCatch(
-        print(hydro_plot_dayofyear(
+        print(hydroclim::hydro_plot_dayofyear(
           station_number = station,
           parameter = param,
           select_years = c(2012, s$hydro_years),

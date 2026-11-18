@@ -199,8 +199,8 @@ if (length(Weather_URLs) && !webshot::is_phantomjs_installed()) cat("Note: Phant
 ## 4.1 Station status table (separate Word file, not in the bulletin) -----
 if (make_station_status_table) {
   tryCatch(
-    generate_station_table(
-      stations    = read_station_status(station_status_csv),
+    freshet::generate_station_table(
+      stations    = freshet::read_station_status(station_status_csv),
       output_file = file.path(save_path, paste0("Station_Status_", stamp, ".docx"))
     ),
     error = function(e) cat("ERROR [ station status table ] :", conditionMessage(e), "\n"))
@@ -208,7 +208,7 @@ if (make_station_status_table) {
 
 ## 4.2 Bulletin -----
 report_ok <- tryCatch({
-  generate_spring_breakup_report(
+  freshet::generate_spring_breakup_report(
     Hydrometric_List     = Hydrometric_List,
     output_path          = output_path,
     Climate_List         = Climate_List,
@@ -239,7 +239,7 @@ if (report_ok) {
   if (email_draft) {
     size_mb <- file.size(output_path) / 1024^2
     tryCatch(
-      send_outlook_email(
+      freshet::send_outlook_email(
         to = email_to,
         subject = paste0("DRAFT Break-up Bulletin - ", paste(active_regions, collapse = ", "), " - ",
                          format(Sys.Date(), "%b %d, %Y")),
@@ -262,30 +262,30 @@ if (report_ok) {
 if (run_examples) {
 
   ## 5.1 Hydrograph for any station / years / window (interactive with plotly) -----
-  p <- hydro_plot_dayofyear(station_number = "10MC003", parameter = "level",
+  p <- hydroclim::hydro_plot_dayofyear(station_number = "10MC003", parameter = "level",
                             select_years = c(season_year - 1, season_year), historic_max = season_year - 2,
                             start_month = 5, start_day = 1, end_month = 7, end_day = 1,
                             line_colours = c("dodgerblue", "blue4"), save = FALSE)
   print(p) # plotly::ggplotly(p)
 
   ## 5.2 Real-time 5-minute levels for the last week (auto 2 m y-range) -----
-  print(Levels.HighRes2(station_number = "07OB001", start_date = Sys.Date() - 7))
+  print(freshet::Levels.HighRes2(station_number = "07OB001", start_date = Sys.Date() - 7))
 
   ## 5.3 One Appendix B plot with custom limits / years -----
-  print(Double_Level_Plot(station_number = "10MC003", select_years = c(2013, 2021, season_year - 1, season_year),
+  print(freshet::Double_Level_Plot(station_number = "10MC003", select_years = c(2013, 2021, season_year - 1, season_year),
                           start_month = "04", start_day = "15", end_month = "06", end_day = "15",
                           legend_position = "right", hr_y_min = 9.5, hr_y_max = 16))
 
   ## 5.4 Air temperature for one community -----
-  print(Temps(site = "Fort McPherson", variable = "mean", start_month = 4, start_day = 1,
+  print(freshet::Temps(site = "Fort McPherson", variable = "mean", start_month = 4, start_day = 1,
               end_month = lubridate::month(Sys.Date()), end_day = lubridate::day(Sys.Date()),
               ymin = -30, ymax = 30))
 
   ## 5.5 Cumulative degree days of freezing / thawing -----
-  print(clim_plot_cddf(site = "Hay River", select_year = season_year, start_year = 1951, end_year = season_year))
+  print(freshet::clim_plot_cddf(site = "Hay River", select_year = season_year, start_year = 1951, end_year = season_year))
 
   ## 5.6 Water level status table for any stations -----
-  print(WL_change_table(c("10LC002", "10MC003"), Last_Report = Sys.time() - 24 * 3600))
+  print(freshet::WL_change_table(c("10LC002", "10MC003"), Last_Report = Sys.time() - 24 * 3600))
 }
 
 # 6. RUN TIME ------------------------------------------------------------------------------

@@ -47,14 +47,14 @@ fts_password <- Sys.getenv("FTS360_PASSWORD")
 
 # Years and windows for today (see ?bulletin_settings).
 # To re-make a past bulletin: bulletin_settings("2026-07-08")
-s <- bulletin_settings()
+s <- hydroclim::bulletin_settings()
 print(s)
 
 dir.create(save_path, recursive = TRUE, showWarnings = FALSE)
 setwd(save_path) # downloadFTS() writes to the working directory
 
 # Climate data (read once, cached in memory)
-hydroclim_set_climate_data(climate_file)
+hydroclim::hydroclim_set_climate_data(climate_file)
 if (difftime(Sys.time(), file.mtime(climate_file), units = "days") > 2) {
   warning("The climate file is more than 2 days old - did 1_Bulletin_Update_Climate.R run?",
           call. = FALSE)
@@ -161,7 +161,7 @@ if (run_monthly_boxplots) {
   for (mp in monthly_plots) {
     for (i in communities) {
       tryCatch(
-        clim_plot_monthly(
+        hydroclim::clim_plot_monthly(
           site = i,
           parameter = mp$param,
           start_year = 1950,
@@ -195,7 +195,7 @@ if (run_cumulative_precip) {
                        water_year = s$cum_water_year, water_year_start = s$cum_start_month,
                        select_year = s$cum_select_year, save = TRUE) {
     tryCatch(
-      print(clim_plot_to_date(
+      print(hydroclim::clim_plot_to_date(
         site = site,
         parameter = "precip",
         select_year = select_year,
@@ -290,7 +290,7 @@ run_examples <- FALSE
 if (run_examples) {
 
   ## 6.1 Monthly boxplot with a fixed y-axis -----
-  print(clim_plot_monthly(
+  print(hydroclim::clim_plot_monthly(
     site = "Norman Wells", parameter = "precip",
     start_year = 1950, end_year = s$monthly_end_year, select_year = s$monthly_select_year,
     water_year_start = s$monthly_start_month, water_year_end = s$monthly_end_month,
@@ -299,7 +299,7 @@ if (run_examples) {
   ))
 
   ## 6.2 Daily climate time series, comparing sites -----
-  clim_plot_timeseries(
+  hydroclim::clim_plot_timeseries(
     site = c("Hay River", "Yellowknife", "Fort Simpson", "Inuvik"),
     parameter = "temp", start_year = 2020, end_year = 2024, select_year = 2024,
     water_year_start = 10,

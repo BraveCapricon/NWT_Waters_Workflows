@@ -164,7 +164,7 @@ run_wl_status <- function() {
   cat("Change since last report is relative to:", format(last_report, "%Y-%m-%d %H:%M"), "\n")
 
   ## 3.2 Data (downloaded once for every station) -----
-  wl <- WL_status_data(all_stations, Last_Report = last_report, hist_years = hist_years)
+  wl <- freshet::WL_status_data(all_stations, Last_Report = last_report, hist_years = hist_years)
   missing <- attr(wl, "missing_stations")
 
   subbasin_of <- stack(stations_by_subbasin)
@@ -214,11 +214,11 @@ run_wl_status <- function() {
     " &middot; change since last report is relative to ", format(last_report, "%b %d %H:%M"),
     " &middot; real-time data are provisional (ECCC/WSC)</div>",
     headline,
-    WL_status_html(wl_summary, group_col = "Subbasin",
+    freshet::WL_status_html(wl_summary, group_col = "Subbasin",
                    title = "1. Basin summary", subtitle = "Key gauges in each main subbasin",
                    footnote = FALSE),
     "<br><br>",
-    WL_status_html(wl_detail, group_col = "Subbasin",
+    freshet::WL_status_html(wl_detail, group_col = "Subbasin",
                    title = "2. Detailed status by subbasin",
                    subtitle = "All Mackenzie Basin gauges in the monthly bulletin"),
     "</body></html>"
@@ -230,21 +230,21 @@ run_wl_status <- function() {
   doc <- officer::read_docx()
   doc <- officer::body_add_par(doc, paste("Mackenzie River Basin - Water Level Status,", run_time), style = "heading 1")
   doc <- officer::body_add_par(doc, "1. Basin summary", style = "heading 2")
-  doc <- flextable::body_add_flextable(doc, WL_status_flextable(wl_summary))
+  doc <- flextable::body_add_flextable(doc, freshet::WL_status_flextable(wl_summary))
   doc <- officer::body_add_par(doc, "2. Detailed status by subbasin", style = "heading 2")
   for (sb in names(stations_by_subbasin)) {
     part <- wl_detail[wl_detail$Subbasin == sb, ]
     if (!nrow(part)) next
     attr(part, "prev_year") <- attr(wl, "prev_year"); attr(part, "hist_years") <- attr(wl, "hist_years")
     doc <- officer::body_add_par(doc, sb, style = "heading 3")
-    doc <- flextable::body_add_flextable(doc, WL_status_flextable(part))
+    doc <- flextable::body_add_flextable(doc, freshet::WL_status_flextable(part))
   }
   print(doc, target = docx_file)
   cat("Saved:", docx_file, "\n")
 
   ## 3.6 Email -----
   if (send_email) {
-    send_outlook_email(
+    freshet::send_outlook_email(
       to = email_to, cc = email_cc,
       subject = paste0("Water Level Status - Mackenzie Basin - ", format(Sys.Date(), "%b %d, %Y"),
                        if (length(hi)) paste0(" (", length(hi), " high)") else ""),
@@ -260,7 +260,7 @@ run_wl_status <- function() {
 wl <- tryCatch(run_wl_status(), error = function(e) {
   cat("ERROR [ WL status ] :", conditionMessage(e), "\n")
   if (send_email && email_on_error) {
-    try(send_outlook_email(
+    try(freshet::send_outlook_email(
       to = email_to,
       subject = paste0("FAILED: Water Level Status - ", format(Sys.Date(), "%b %d, %Y")),
       html_body = paste0("<p>The daily water level status run failed on ", Sys.time(), ":</p><pre>",

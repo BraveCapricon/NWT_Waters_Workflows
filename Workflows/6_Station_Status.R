@@ -51,7 +51,7 @@ email_to   <- c("jad_saade@gov.nt.ca", "nwtwaters@gov.nt.ca")
 
 # 3. APPLY CHANGES AND SAVE THE CSV --------------------------------------------------
 
-stations <- read_station_status(status_csv)
+stations <- freshet::read_station_status(status_csv)
 stations[is.na(stations)] <- "" # blank cells stay blank (not NA)
 
 # "10LD001 | text" lines -> named vector c("10LD001" = "text")
@@ -97,7 +97,7 @@ if (length(status_updates) || length(priority_updates)) {
 dir.create(save_path, recursive = TRUE, showWarnings = FALSE)
 stamp <- format(lubridate::with_tz(Sys.time(), "America/Edmonton"), "%Y-%m-%d_%H%M")
 
-out <- generate_station_table(
+out <- freshet::generate_station_table(
   stations         = stations,
   output_file      = file.path(save_path, paste0("Station_Status_", stamp, ".docx")),
   report_date      = Sys.Date(),
@@ -117,7 +117,7 @@ print(table(Status = ifelse(grepl("telemetry|frozen|blocked|invalid|flood|spike|
 
 if (send_email) {
   pdf_file <- attr(out, "pdf")
-  send_outlook_email(
+  freshet::send_outlook_email(
     to = email_to,
     subject = paste0("Hydrometric Station Status - ", format(Sys.Date(), "%b %d, %Y")),
     html_body = paste0("<p>Station status table attached.</p>",
