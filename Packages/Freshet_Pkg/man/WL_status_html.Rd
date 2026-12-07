@@ -9,7 +9,8 @@ WL_status_html(
   group_col = NULL,
   title = NULL,
   subtitle = NULL,
-  footnote = TRUE
+  footnote = TRUE,
+  layout = c("changes", "levels")
 )
 }
 \arguments{
@@ -21,6 +22,8 @@ table into labelled row groups (e.g. \code{"Subbasin"}).}
 \item{title, subtitle}{Optional table title and subtitle.}
 
 \item{footnote}{Show the arbitrary-datum note under the table.}
+
+\item{layout}{\code{"changes"} (default) or \code{"levels"}, see \code{\link[=WL_status_flextable]{WL_status_flextable()}}.}
 }
 \value{
 A character string of HTML, ready to paste into an email body or

@@ -5,7 +5,7 @@
 #   (each package lists the next one in Imports + Remotes, so
 #    remotes::install_local("Freshet_Pkg") alone also installs hydroclim and
 #    nwtclimate if they are missing - but the Remotes paths point to
-#    C:/Users/jad_saade/Documents/NWT_Waters_Scripts/Packages/.)
+#    C:/Users/<you>/Documents/NWT_Waters_Scripts/Packages/.)
 #
 # This script works from any location / user: it installs the three packages
 # in dependency order from the folder this script is in. Run it with

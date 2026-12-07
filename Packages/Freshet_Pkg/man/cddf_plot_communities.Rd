@@ -92,5 +92,5 @@ For each supplied community, calls \code{clim_calc_cddf()} and extracts the
 cumulative CDDF at \code{end_date} for every historical year.  Produces a
 box plot with one box per community, historical years as jittered grey dots,
 and \code{select_year} highlighted as a coloured point — mirroring the
-visual style of \code{clim_plot_to_date_working()}.
+visual style of \code{clim_plot_to_date()}.
 }

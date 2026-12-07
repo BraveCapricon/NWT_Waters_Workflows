@@ -4,10 +4,17 @@
 \alias{WL_status_flextable}
 \title{Water level status table for Word}
 \usage{
-WL_status_flextable(level_summary)
+WL_status_flextable(level_summary, layout = c("changes", "levels"))
 }
 \arguments{
 \item{level_summary}{Output of \code{\link[=WL_status_data]{WL_status_data()}} (or a subset of its rows).}
+
+\item{layout}{\code{"changes"} (default, as in the spring break-up report:
+current level, 24 h / 72 h / last-report changes, percentile range,
+historical context, peak, last year's level) or \code{"levels"} (current level
+and the level 1, 3 and 7 days ago, each with its percentile and range and
+coloured blue/red, historical peak with its date, last year's level on
+the same date).}
 }
 \value{
 A flextable.

@@ -1,3 +1,4 @@
+REM stop Windows from printing every command as it runs.
 @echo off
 REM ==========================================================================
 REM  Run_4_Daily_WL_Status.bat - runs 4_Daily_WL_Status.R (daily water level status
@@ -10,6 +11,7 @@ REM    and choose "Run only when user is logged on" (Outlook needs the
 REM    logged-in user to send the email).
 REM  - Exit code: 0 = OK, 1 = failed (a FAILED email is also sent).
 REM ==========================================================================
+REM Keep variables local to this script
 setlocal
 
 set "WF=%~dp0"
@@ -18,6 +20,7 @@ if /i "%~1"=="auto" set "AUTO=1"
 
 set "RSCRIPT=%LOCALAPPDATA%\Programs\R\R-4.5.1\bin\Rscript.exe"
 
+REM   Ask PowerShell for the current date and time (e.g. 2026-11-25_1658) and saves it as STAMP.
 for /f %%d in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd_HHmm"') do set "STAMP=%%d"
 if not exist "%WF%logs" mkdir "%WF%logs"
 set "LOG=%WF%logs\%STAMP%_WL_Status.log"

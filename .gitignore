@@ -20,6 +20,14 @@ Workflows/logs/
 _backup_*/
 Workflows/data/station_status_previous.csv
 
+# SWE maps (workflow 7): downloaded ERA5-Land .nc files and map outputs ---------
+Workflows/data/snow nc files/
+Workflows/data/swe maps/
+# Archive of daily ERA5-Land SWE .nc files (Oct 1 - Apr 1, one per winter, ~1.2 GB)
+Packages/*/data-raw/**/*.nc
+Packages/*/data-raw/**/.RData
+Packages/*/data-raw/**/.Rhistory
+
 # R / RStudio personal files ---------------------------------------------------
 .RData
 .Rhistory
@@ -35,3 +43,4 @@ Workflows/data/station_status_previous.csv
 ~$*
 Thumbs.db
 desktop.ini
+.Rproj.user

@@ -1,0 +1,360 @@
+---
+title: "April 1 spring outlook map"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{April 1 spring outlook map}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r setup, include = FALSE}
+# Needs the snow database, this year's YT/AB files and ERA5-Land data, so the
+# code is shown but not run here.
+knitr::opts_chunk$set(eval = FALSE, collapse = TRUE, comment = "#>")
+```
+
+This vignette builds on `snow_Emma/R/Snow_Mapping_April1_2027.R`. It
+combines April 1 snow survey results from four jurisdictions, each as
+**% of that site's own historical average**, and maps them over
+ERA5-Land % of average SWE for the Mackenzie River Basin or one
+sub-basin.
+
+| Jurisdiction | Source | What you do |
+|---|---|---|
+| **NT** | Snow database, through `SWEsummary()` | Nothing, once surveys are loaded |
+| **YT** | Yukon April 1 bulletin | Build `YT_Data_<year>.csv` (step 3) |
+| **AB** | Alberta WISKI snow course report | Build `AB_Data_<year>.csv` (step 4) |
+| **BC** | BC government website | Nothing, downloaded automatically (step 5) |
+| ERA5 | ERA5-Land April 1 maximum | Step 6 |
+
+The data steps produce one table of sites with the same columns. The
+map itself is then a single call to `map_swe_calendaryear()` (step 8).
+How to build the YT and AB files by hand is covered in detail in
+`snow_Emma/README_snow_scripts.md`, section 6.
+
+## 1. Settings
+
+```{r settings}
+library(snow.nwt)
+library(dplyr)
+
+year <- 2027
+
+# Map one sub-basin, or NULL for the whole Mackenzie River Basin.
+# Names: nwt_basin()$name, e.g. "Liard Basin", "Peel Basin", "Hay Basin"
+basin_name <- NULL
+
+# Sites to keep even though they are just outside the mapped area
+keep_mrb   <- c("Colville Lake", "Pine Lake Airstrip")  # whole-MRB map
+keep_basin <- NA  # single basin, e.g. c("Fort Simpson", "Checkpoint") for the Liard
+
+# BC sites that are also in the AB data (avoids duplicates)
+exclude_sites <- c("FORT NELSON AIRPORT - BC", "FORT ST. JOHN - BC", "PINE PASS - BC")
+
+download_BC_data <- TRUE    # FALSE = use the saved BC_Data_<year>.csv
+basemap <- "carto_key"      # CARTO light, no labels; needs your own CARTO_API_KEY in
+                            # .Renviron. No key? e.g. "Esri.WorldGrayCanvas"
+
+user    <- paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/")
+folder  <- paste0(user, "R_Scripts/Packages/snow/data/")   # YT_Data/, AB_Data/, BC_Data/, SWEmax_dataset/
+out_dir <- paste0(user, "NT_Hydrology/Figures/")
+```
+
+The sub-basin outlines and NWT border are bundled with the package
+(`nwt_basin()`), so the WSC shapefiles in `Documents/Shapefiles/` are no
+longer needed for this map.
+
+## 2. Check the input files
+
+Stops with a list of anything missing, rather than failing halfway.
+
+```{r preflight}
+files <- c(
+  "YT data"           = paste0(folder, "YT_Data/YT_Data_", year, ".csv"),
+  "AB data"           = paste0(folder, "AB_Data/AB_Data_", year, ".csv"),
+  "AB station points" = paste0(folder, "AB_Data/Shapefiles/snow_stations.dbf"),
+  "BC locations"      = paste0(folder, "BC_Data/BC_Locations.csv"),
+  "ERA5 April max"    = paste0(folder, "SWEmax_dataset/April_max_combined_max_snow.csv")
+)
+if (!download_BC_data) files["BC data"] <- paste0(folder, "BC_Data/BC_Data_", year, ".csv")
+
+missing <- files[!file.exists(files)]
+if (length(missing)) {
+  stop("These input files could not be found:\n",
+       paste0("  - ", names(missing), ": ", missing, collapse = "\n"))
+}
+
+# reads dates written as 2027-04-01 or 4/1/2027 (Excel changes the format)
+parse_any_date <- function(x) {
+  as.Date(lubridate::parse_date_time(as.character(x),
+                                     orders = c("Ymd", "mdY", "Ymd HMS", "mdY HMS"),
+                                     quiet = TRUE))
+}
+```
+
+Every jurisdiction below ends up with these columns, which is what
+`add_swe_sites()` expects:
+
+`Jurisdiction, Site, Lat, Long, Percent_Normal, Current_SWE, Current_Depth, Length_Total`
+
+## 3. NT: snow database
+
+`md_3` comes from the snow database (`archive/R_oracle_connect.R`, with
+`ORACLE_SNOW_USER` / `ORACLE_SNOW_PWD` in `.Renviron`). Outside the GNWT
+network, use the saved copy: `md_3 <- readRDS(".../data/md_3.rds")`.
+
+```{r nt}
+source(paste0(user, "NWT_Waters_Scripts/Packages/snow.nwt_Pkg/archive/R_oracle_connect.R"))
+
+nt <- SWEsummary(md_3, surface = "upland", minyear = 2000, maxyear = 2021,
+                 curmaxyear = year, flags = c("Y", "HS", "Sk", "P", "Sk_2"),
+                 ldensity = 0.1, act = "A")
+
+NT_Data <- data.frame(
+  Jurisdiction = "NT", Site = nt$site, Lat = nt$Lat, Long = nt$Long,
+  Percent_Normal = nt$pernorm_allyrs,     # % of the all-years mean
+  Current_SWE = nt$meanSWE_cur, Current_Depth = nt$meandepth_cur,
+  Length_Total = nt$yrs)
+
+if (all(is.na(NT_Data$Current_SWE))) {
+  warning("No NT surveys for ", year, " in the snow database. Have they been loaded?")
+}
+```
+
+## 4. YT: `YT_Data_<year>.csv`
+
+Built by hand from the Yukon April 1 bulletin. The historical means come
+from `Calc_yukon_historical_swe_means.R`, which includes the Hyland River
+A to B correction.
+
+```{r yt}
+YT_Data <- read.csv(files[["YT data"]]) %>%
+  filter(!is.na(Current_SWE)) %>%
+  transmute(Jurisdiction = "YT", Site, Lat, Long, Percent_Normal,
+            Current_SWE, Current_Depth, Length_Total)
+```
+
+## 5. AB: `AB_Data_<year>.csv`
+
+This is the WISKI report saved as CSV, with the header rows deleted so
+that row 1 holds the column names. Columns are read **by position**. Each
+station has a depth row (`SD-SS`) and a SWE row (`SW-SS`).
+
+```{r ab}
+ab <- read.csv(files[["AB data"]], check.names = FALSE)
+if (ncol(ab) < 14) stop("AB_Data_", year, ".csv should have at least 14 columns.")
+ab <- ab[, c(1, 2, 4:6, 12:14)]
+names(ab) <- c("Region", "Site", "Parameter", "Date", "Value", "Mean",
+               "Length_Total", "Percent_Normal")
+ab <- mutate(ab, across(c(Value, Mean, Length_Total, Percent_Normal),
+                        ~ suppressWarnings(as.numeric(.x))),
+             Site = toupper(Site))
+
+ab <- inner_join(
+  filter(ab, Parameter == "SW-SS") %>% rename(Current_SWE = Value),
+  filter(ab, Parameter == "SD-SS") %>% select(Site, Current_Depth = Value),
+  by = "Site")
+
+# Station locations, with known corrections
+loc <- sf::st_read(files[["AB station points"]], quiet = TRUE) %>%
+  as.data.frame() %>%
+  transmute(Site = ifelse(NAME == "MARMOT-JAPER", "MARMOT-JASPER", NAME),
+            Lat = LAT, Long = LONG)
+
+fixes <- tibble::tribble(
+  ~Site,             ~Lat,      ~Long,
+  "BARRHEAD NORTH",  54.283611, -114.370278,
+  "BARRHEAD WEST",   54.181111, -114.786389,
+  "EUREKA RIVER",    56.516667, NA,
+  "FORT CHIPEWYAN",  58.711111, -111.147222,
+  "HINTON",          53.553889, -117.922500,
+  "KINUSO",          55.227500, -115.383611,
+  "LODGEPOLE",       53.493333, -115.426111,
+  "MARMOT-JASPER",   52.806667, -118.089444,
+  "MEADOWVIEW",      54.003333, -114.674722,
+  "SPRING CREEK#1",  54.951944, -117.750556,
+  "SUNWAPTA FALLS",  52.543333, -117.648056,
+  "TWIN LAKES",      54.058889, -114.794722,
+  "WESTLOCK",        54.006944, -113.989722,
+  "WHITECOURT",      54.070278, -115.554444)
+# The old script also set FAIRVIEW's longitude to 56.03, which is a
+# latitude (typo), so FAIRVIEW now uses the shapefile value. Add a row here
+# if it looks wrong on the map. NA = keep the shapefile value.
+i <- match(loc$Site, fixes$Site)
+fix_lat  <- !is.na(i) & !is.na(fixes$Lat[i])
+fix_long <- !is.na(i) & !is.na(fixes$Long[i])
+loc$Lat[fix_lat]   <- fixes$Lat[i[fix_lat]]
+loc$Long[fix_long] <- fixes$Long[i[fix_long]]
+
+# The report and the shapefile spell names differently, so match on the
+# first word (first two for names like "FORT ...", or a hyphenated pair)
+two_word <- c("BARRHEAD", "FORT", "HIGH", "MOUNT", "WILKINSON", "ST", "SOUTH",
+              "NORTH", "LOST", "LITTLE", "LEE", "BOW")
+site_key <- function(x) {
+  two <- grepl(paste0("^(", paste(two_word, collapse = "|"), ")"), x)
+  ifelse(two, sub("^([A-Za-z]+ [A-Za-z]+).*", "\\1", x),
+         sub("^([A-Za-z]+-[A-Za-z]+|[A-Za-z]+).*", "\\1", x))
+}
+ab$key  <- site_key(ab$Site)
+loc$key <- site_key(loc$Site)
+
+unmatched <- setdiff(ab$key, loc$key)
+if (length(unmatched)) message("AB sites with no location match (not mapped): ",
+                               paste(unmatched, collapse = ", "))
+
+AB_Data <- inner_join(ab, select(loc, key, Lat, Long), by = "key") %>%
+  transmute(Jurisdiction = "AB", Site, Lat, Long, Percent_Normal,
+            Current_SWE, Current_Depth, Length_Total)
+```
+
+If a site that matters is listed as unmatched, add its coordinates to
+`fixes` above.
+
+## 6. BC: automatic download
+
+% of average = this year's April 1 SWE / mean of all earlier April 1
+surveys at that course. BC usually publishes around April 8–10.
+
+```{r bc}
+bc_file <- paste0(folder, "BC_Data/BC_Data_", year, ".csv")
+if (download_BC_data) {
+  url <- "https://www.env.gov.bc.ca/wsd/data_searches/snow/asws/data/"
+  arch <- read.csv(paste0(url, "allmss_archive.csv"))
+  cur  <- read.csv(paste0(url, "allmss_current.csv"))
+  # the two overlap: keep the current-file version of any survey in both
+  arch <- arch[!paste(arch[[1]], arch[[4]]) %in% paste(cur[[1]], cur[[4]]), ]
+  write.csv(rbind(arch, cur), bc_file, row.names = FALSE)
+}
+
+bc <- read.csv(bc_file) %>% filter(Survey.Code != "PROBLEM")
+bc <- bc[, c(1, 2, 4:6, 10)]
+names(bc) <- c("Site", "Region", "Date", "Current_Depth", "Current_SWE", "Period")
+bc <- mutate(bc, Date = parse_any_date(Date),
+             Period = sub("^0", "", trimws(Period)),   # "01-Apr" or "1-Apr"
+             Year = as.integer(format(Date, "%Y"))) %>%
+  filter(Period == "1-Apr")
+
+if (!any(bc$Year == year, na.rm = TRUE)) {
+  warning("No BC April 1 ", year, " surveys yet. BC sites will not be mapped.")
+}
+
+bc_loc <- read.csv(files[["BC locations"]])[, c(3, 6, 7)]
+names(bc_loc) <- c("Site", "Lat", "Long")
+bc_loc$Site <- toupper(bc_loc$Site)
+
+BC_Data <- bc %>%
+  group_by(Site) %>%
+  summarize(Mean_SWE_mm  = mean(Current_SWE[Year < year], na.rm = TRUE),
+            Length_Total = sum(Year < year),
+            Current_SWE   = Current_SWE[Year == year][1],
+            Current_Depth = Current_Depth[Year == year][1]) %>%
+  filter(!is.na(Current_SWE)) %>%
+  inner_join(bc_loc, by = "Site") %>%
+  transmute(Jurisdiction = "BC", Site, Lat, Long,
+            Percent_Normal = round(Current_SWE / Mean_SWE_mm * 100),
+            Current_SWE, Current_Depth, Length_Total)
+```
+
+## 7. Combine the sites
+
+```{r combine}
+sites <- bind_rows(NT_Data, YT_Data, AB_Data, BC_Data) %>%
+  filter(!is.na(Percent_Normal), !Site %in% exclude_sites)
+
+table(sites$Jurisdiction)  # check none is missing or has very few sites
+```
+
+## 8. ERA5-Land April 1 maximum
+
+The ERA5 layer is the April 1 maximum for each year (`Snow_1995` ...
+`Snow_<year>`). There are two ways to get it:
+
+**a. The existing file.** Run `ERA5_spring_snow_analysis.R` with
+`file <- "April_max_"` (see `README_snow_scripts.md`, section 3), then
+read it:
+
+```{r era5-file}
+era5 <- read.csv(files[["ERA5 April max"]])
+if (!paste0("Snow_", year) %in% names(era5)) {
+  stop("April_max_combined_max_snow.csv has no Snow_", year, " column.")
+}
+```
+
+**b. From the water-year files** of the SWE maps workflow
+(`vignette("swe-maps")`). Every year is already on disk, so this only
+cuts April 1–2 out of each file:
+
+```{r era5-wy}
+nc_dir <- paste0(user, "NWT_Waters_Scripts/Workflows/data/snow nc files/")
+yrs  <- 1995:year
+nc   <- file.path(nc_dir, "past years", paste0("swe_wy_", water_year_label(yrs), ".nc"))
+nc[yrs == year] <- list.files(file.path(nc_dir, "current year"), full.names = TRUE)[1]
+
+era5 <- era5_max_table(nc, years = yrs,
+                       date_start = paste0(yrs, "-04-01"),
+                       date_end   = paste0(yrs, "-04-02"))
+```
+
+## 9. The map
+
+```{r map}
+map <- map_swe_calendaryear(
+  era5,
+  current_year  = year,
+  normal_start  = 1995,
+  normal_end    = year - 1,
+  map_label     = "April 1",
+  min_normal_m  = 0,            # keep every cell with a normal above 0
+  bins          = "extended",   # 9 classes, up to > 350%
+  basin_name    = basin_name,   # NULL = whole MRB
+  sites         = sites,
+  sites_keep    = if (is.null(basin_name)) keep_mrb else keep_basin,
+  basemap       = basemap,
+  add_legend    = FALSE,        # legend is added in CorelDraw
+  out_dir       = out_dir,
+  img_width = 1100, img_height = 900, img_zoom = 1
+)
+map
+```
+
+The map is saved as `map_MRB_April_1_<year>.html/.png`, or
+`map_Liard_Basin_April_1_<year>...` for one basin. The `_sites.csv`
+alongside it lists the sites that were mapped. When a single basin is
+mapped, the console prints its average % of normal for the survey sites
+and for ERA5-Land. For other basins:
+
+```{r averages}
+pct <- swe_percent_normal(era5, year, 1995, year - 1, bins = "extended")
+basin_average(pct, c("Liard Basin", "Peel Basin", "Hay Basin"))
+basin_average(sites, "Liard Basin", value = "Percent_Normal")
+```
+
+### Inset (single basin only)
+
+```{r inset}
+if (!is.null(basin_name)) {
+  map_basin_inset(basin_name, basemap = basemap, out_dir = out_dir, file_tag = year)
+}
+```
+
+## 10. Finish in CorelDraw
+
+The `.png` is the base map. The legend, labels and layout are added in
+CorelDraw, using the templates on DIIMS:
+
+- End of season maps: https://diims.gov.nt.ca/gnwt/llisapi.dll/link/245398288
+- Mid-season maps: https://diims.gov.nt.ca/gnwt/llisapi.dll?func=ll&objaction=overview&objid=245772669
+
+## Differences from `Snow_Mapping_April1_2027.R`
+
+- The basins come from the package (`nwt_basin()`), simplified to about
+  250 m, so `Documents/Shapefiles/` is not needed.
+- **"Great Slave Lake Basin"** now removes the Slave, Hay *and* Taltson
+  basins. The old script only removed Taltson (a known bug noted in the
+  script).
+- The **ERA5 normal** is `normal_start` to `year - 1`. The old script used
+  every other year in the file, which is the same whenever `year` is the
+  latest column.
+- **FAIRVIEW** uses the shapefile longitude, not 56.03 (see the note in
+  step 5).
+- The PNG is saved with webshot2 (Chrome), not phantomjs.

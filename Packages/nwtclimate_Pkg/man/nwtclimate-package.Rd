@@ -25,12 +25,12 @@ Station priority for each community is defined in the internal objects
 
 Authors:
 \itemize{
-  \item Ryan Connon
+  \item Ryan Connon \email{ryan_connon@gov.nt.ca} (\href{https://orcid.org/0000-0002-2420-3609}{ORCID})
 }
 
 Other contributors:
 \itemize{
-  \item Emma Gregory [contributor]
+  \item Emma Riley [contributor]
   \item Maude Auclair [contributor]
   \item Government of the Northwest Territories (Water Monitoring and Stewardship Division - Hydrology Section) [copyright holder]
 }

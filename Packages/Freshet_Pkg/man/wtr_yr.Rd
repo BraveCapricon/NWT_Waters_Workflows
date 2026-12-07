@@ -6,6 +6,24 @@
 \usage{
 wtr_yr(dates, start.month)
 }
+\arguments{
+\item{dates}{A vector of dates (anything \code{\link[=as.POSIXlt]{as.POSIXlt()}} accepts).}
+
+\item{start.month}{Integer month (1-12) the water year starts in, usually
+\code{10} (October) for hydrology.}
+}
+\value{
+A numeric vector of water years.
+}
 \description{
-Water year of a date
+Returns the water year each date falls in. A water year starts on the 1st
+of \code{start.month} and is named by the calendar year it \strong{ends} in, e.g.
+with \code{start.month = 10}, water year 2027 runs 2026-10-01 to 2027-09-30.
+This matches \code{fasstr}, \code{hydroclim} and \code{nwtclimate::wtr_yr()}.
+}
+\examples{
+wtr_yr(as.Date(c("2026-09-30", "2026-10-01")), start.month = 10) # 2026 2027
+}
+\seealso{
+\code{\link[=wtr_yr_rv]{wtr_yr_rv()}} for the year named by its start instead.
 }

@@ -1,8 +1,8 @@
 # Binding raw waters climate files
 library(nwtclimate) # provides convert_classes_waters(), appendvar(), flag_data()
 
-path <- "C:/Users/maucl/Documents/Data/csv_data/waters" #set to filepath where data is stored
-savepath <- "C:/Users/maucl/Documents/Data/R_data" # path where new file will be saved
+path <- paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/Data/csv_data/waters") #set to filepath where data is stored
+savepath <- paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/Data/R_data") # path where new file will be saved
 
 
 

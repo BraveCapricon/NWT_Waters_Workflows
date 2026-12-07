@@ -9,7 +9,8 @@ download(
   timestep = "day",
   start_date = NULL,
   end_date = NULL,
-  filepath = "C:/Users/Ryan_Connon/Documents/NT_Hydrology/Climate/ECCC_downloaded_data/",
+  filepath = paste0("C:/Users/", tolower(Sys.getenv("USERNAME")),
+    "/Documents/NT_Hydrology/Climate/ECCC_downloaded_data/"),
   filename = "ECCC_Master_Climate_List_Original_Data_",
   quiet = FALSE
 )

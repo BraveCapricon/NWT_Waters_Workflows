@@ -7,7 +7,7 @@
 
 # Arguments for testing:
 #
-# filepath = "C:/Users/maucl/Documents/R_Scripts/Packages/nwtclimate/data/"
+# filepath = paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/R_Scripts/Packages/nwtclimate/data/")
 # stitch_input_file = "ECCC_Climate_Data_Stitched"
 # orig_input_file = "ECCC_Climate_Data_Updated"
 # output_file = "ECCC_Climate_Data_Merged"

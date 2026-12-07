@@ -1,0 +1,319 @@
+---
+title: "ERA5-Land SWE maps for the Mackenzie River Basin"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{ERA5-Land SWE maps for the Mackenzie River Basin}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+```{r setup, include = FALSE}
+# The workflow downloads ERA5-Land data from the Copernicus CDS (needs an
+# API key) and writes large .nc files, so code is shown but not run here.
+knitr::opts_chunk$set(eval = FALSE, collapse = TRUE, comment = "#>")
+```
+
+This vignette maps ERA5-Land snow water equivalent (SWE) as a percentage
+of normal across the Mackenzie River Basin, then emails the map. It runs
+in three steps:
+
+1.  **Download** daily-maximum ERA5-Land SWE, one NetCDF file per water
+    year (1 October to 30 September), with `get_era5_swe_dates()`.
+2.  **Table**: cut the chosen date window out of each water-year file,
+    take the maximum at each grid point, and save one wide CSV with
+    `era5_max_table()`.
+3.  **Map**: % of normal = this year's SWE / mean SWE over the normal
+    period x 100, clipped to the basin, saved as `.html` and a
+    high-resolution `.png` with `map_swe_wateryear()` or
+    `map_swe_calendaryear()`.
+
+Because the window is cut from the water-year files, changing it (say
+from Nov 20 to Nov 21) needs no new download.
+
+Run it with `Run_SWE_Maps.bat [oct_apr | oct_nov | spring] [auto]`, or
+in RStudio.
+
+## One-time setup
+
+```{r install}
+remotes::install_local("C:/Users/<you>/Documents/NWT_Waters_Scripts/Packages/snow.nwt_Pkg")
+```
+
+- **KrigR**, for the downloads. See the snow.nwt README.
+- A **Copernicus CDS** account. Put your email and API key in
+  `Documents/.Renviron` as `CDS_API_USER=...` and `CDS_API_KEY=...`.
+- **webshot2** and Chrome, for the `.png`.
+
+## Folders
+
+All data live in `Workflows/data/`:
+
+| Folder | Contents |
+|----|----|
+| `snow nc files/past years/` | `swe_wy_1994-95.nc` ... one per finished water year, kept |
+| `snow nc files/current year/` | `swe_wy_2026-27_to_<date>.nc`, replaced every run |
+| `swe maps/<window>/` | The wide CSV and `maps/` (`.png`, `.html`, `_pernorm.csv`, `.tif`) |
+
+`Run_SWE_Maps.bat` clears the window's output folder before each run.
+These folders are not tracked by git.
+
+```{r folders}
+library(snow.nwt)
+
+user     <- paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/")
+data_dir <- paste0(user, "NWT_Waters_Scripts/Workflows/data/")
+nc_past  <- paste0(data_dir, "snow nc files/past years/")
+nc_cur   <- paste0(data_dir, "snow nc files/current year/")
+out_root <- paste0(data_dir, "swe maps/")
+```
+
+## 1. Settings
+
+### Years
+
+Water-year windows are named by the year they **end** in: 2026 is the
+winter of 2025-26. `water_year()` and `water_year_label()` convert
+between dates and those names:
+
+```{r years}
+first_year    <- 1995   # first year in the table
+current_year  <- "auto" # the latest year whose window has started, or e.g. 2026
+normal_start  <- 1995   # normal period
+normal_end    <- 2025
+era5_lag_days <- 6      # ERA5-Land is ~5 days behind real time
+
+water_year(as.Date("2025-11-20"))  #> 2026
+water_year_label(2026)             #> "2025-26"
+```
+
+### Date windows
+
+Each window has a name you can pass to the batch file.
+`water_year = TRUE` means the window crosses 1 January, so it starts in
+the previous year. A window must fit inside one water year.
+
+```{r windows}
+windows <- list(
+  oct_apr = list(water_year = TRUE,  start_md = "10-01", end_md = "04-01",
+                 window = "Oct1_Apr1",  map_label = "Oct 1-Apr 1"),
+  oct_nov = list(water_year = FALSE, start_md = "10-01", end_md = "11-20",
+                 window = "Oct1_Nov20", map_label = "Oct 1-Nov 20"),
+  spring  = list(water_year = FALSE, start_md = "02-01", end_md = "05-31",
+                 window = "Feb1_May31", map_label = "Feb 1-May 31")
+)
+
+run <- "oct_nov" # a window name given to Run_SWE_Maps.bat overrides this
+w   <- windows[[run]]
+```
+
+To add a window, add an entry to `windows` and set `run` to its name.
+
+### Extent, toggles and map options
+
+```{r options}
+# Grid (degrees)
+lat_min <- 51; lat_max <- 80; long_min <- -140; long_max <- -105
+interval <- 0.1 # ~11 km
+
+download_missing   <- TRUE  # download past water years that have no .nc file yet
+redownload_current <- FALSE # download the current water year again even if today's file exists
+rebuild_table      <- TRUE  # FALSE = re-use the CSV from the last run
+
+# Early-season normals near 0 give silly percentages, so drop cells below this (m)
+min_normal_m <- if (w$water_year) 0 else 0.005
+
+# Fixed view, so labels added later in CorelDRAW line up between maps
+bounds <- c(-150, 49, -98, 70)
+```
+
+### When the window isn't finished yet
+
+If the current window ends after the latest ERA5-Land day, the script
+ends **every** year's window on that same day (e.g. 1 October to 19
+November for all years). That way this year is compared with the normal
+to the same date, and the map title says so, e.g.
+`Oct 1-Nov 20 (to Nov 19, all years)`.
+
+## 2. Download the .nc files
+
+### Past water years
+
+Downloaded once, then kept, since they never change. This is slow the
+first time (one file per year). After that, a new year is added each
+October. A failed year is reported and skipped, so run the script again
+to retry it.
+
+```{r download-past}
+extent <- c(long_min, long_max, lat_min, lat_max)
+wy     <- 2025
+
+get_era5_swe_dates(
+  date_start = sprintf("%d-10-01", wy - 1),
+  date_end   = sprintf("%d-09-30", wy),
+  file_name  = paste0("swe_wy_", water_year_label(wy)),
+  dir        = nc_past,
+  extent     = extent
+)
+```
+
+### Current water year
+
+The current water year, 1 October to the latest ERA5-Land day, is
+downloaded again on every run. Yesterday's file is deleted first, so
+disk use stays flat. `get_era5_swe_dates()` returns `NA` if the download
+fails. If ERA5-Land doesn't have the last day yet, raise
+`era5_lag_days`.
+
+```{r download-current}
+last_day <- Sys.Date() - era5_lag_days
+cur_wy   <- water_year(last_day + 1)
+
+got <- get_era5_swe_dates(
+  date_start = sprintf("%d-10-01", cur_wy - 1),
+  date_end   = last_day,
+  file_name  = paste0("swe_wy_", water_year_label(cur_wy), "_to_", last_day),
+  dir        = nc_cur,
+  extent     = extent
+)
+```
+
+## 3. Per-point maximum table
+
+`era5_max_table()` takes one file and one date window per year. It
+returns a wide table, `lon, lat, Snow_1995, Snow_1996, ...`, where each
+column is the maximum SWE at each grid point in that year's window, and
+saves it as a CSV.
+
+```{r table}
+csv_path <- paste0(out_root, w$window, "/", w$window, "_combined_max_snow.csv")
+
+swe <- era5_max_table(
+  files      = yr_tab$file,  # one .nc per year (past-year or current-year file)
+  years      = yr_tab$year,
+  file       = csv_path,
+  lat_min    = lat_min,  lat_max  = lat_max,
+  long_min   = long_min, long_max = long_max,
+  interval   = interval,
+  date_start = yr_tab$start, # window start for each year
+  date_end   = yr_tab$end
+)
+
+# Quick check: domain-wide mean of the per-point max, by year
+yr_cols <- grep("^Snow_\\d{4}$", names(swe), value = TRUE)
+round(colMeans(swe[, yr_cols], na.rm = TRUE), 4)
+```
+
+In the script, `yr_tab` is a small data frame with one row per year: the
+window start and end, the water year it falls in, and which `.nc` file
+to read.
+
+## 4. % of normal map
+
+Use `map_swe_wateryear()` for windows that cross 1 January and
+`map_swe_calendaryear()` for the others. Both take the same arguments.
+They save `map_MRB_<window>_<year>.html`, `.png` and `_pernorm.csv` to
+`out_dir`, and return the leaflet map.
+
+```{r map}
+map_swe <- if (w$water_year) map_swe_wateryear else map_swe_calendaryear
+
+map <- map_swe(
+  data          = swe,
+  current_year  = 2026,
+  normal_start  = normal_start,
+  normal_end    = normal_end,
+  map_label     = w$map_label,
+  min_normal_m  = min_normal_m,
+  window        = w$window,
+  show_basemap  = TRUE,
+  basin_outline = TRUE,
+  add_legend    = TRUE,
+  add_scalebar  = TRUE,
+  bounds        = bounds,
+  out_dir       = paste0(out_root, w$window, "/maps/"),
+  save_png      = TRUE,
+  save_csv      = TRUE,  # lon, lat, SWE, normal, % of normal, bin
+  save_tif      = FALSE, # GeoTIFF for ArcGIS / QGIS
+  img_width     = 1000, img_height = 830, img_zoom = 3, # 3000 x 2490 px
+  webshot_delay = 15     # seconds for the basemap tiles to load
+)
+map
+```
+
+For the numbers without a map:
+
+```{r pct}
+pct <- swe_percent_normal(swe, current_year = 2026, normal_start, normal_end, min_normal_m)
+table(pct$Bin)
+```
+
+### More map options
+
+The same functions can map a single sub-basin, change the background,
+use more colour classes, or add snow survey sites:
+
+| Argument | What it does |
+|----|----|
+| `basin_name` | Map one basin: `"Liard Basin"`, `"Peel Basin"`, `"Hay Basin"`, ... (`nwt_basin()$name` lists them). Zooms to the basin and prints its average |
+| `basemap` | `"Esri.WorldTopoMap"` (default), any `names(leaflet::providers)`, `"carto_key"` (CARTO light, needs your own `CARTO_API_KEY` in `.Renviron`), or `"none"` |
+| `bins` | `"standard"` (7 classes, up to \> 151%) or `"extended"` (9 classes, up to \> 350%) |
+| `sites`, `sites_keep` | Survey sites as circles coloured by % of average (see `vignette("april1-outlook-map")`), plus sites to keep outside the basin |
+
+```{r options-example}
+map_swe(swe, current_year = 2026, map_label = w$map_label,
+        basin_name = "Liard Basin", basemap = "Esri.WorldGrayCanvas",
+        out_dir = paste0(out_root, w$window, "/maps/"))
+
+# Basin averages without a map
+basin_average(pct, c("Liard Basin", "Peel Basin", "Great Bear Basin"))
+```
+
+## Snow remaining on a date
+
+`map_swe_remaining()` reads the same water-year files, so it needs no
+extra download. It has three modes:
+
+- `"percent"`: SWE on `target_date` as % of the maximum over
+  `baseline_dates` (e.g. April 1–2)
+- `"swe"`: SWE on `target_date` in mm
+- `"diff"`: SWE on `target_date` minus the baseline, in mm
+
+```{r remaining}
+nc <- list.files(nc_cur, full.names = TRUE)[1] # this water year, to the latest day
+
+map_swe_remaining(nc, target_date = "2026-06-09",
+                  baseline_dates = c("2026-04-01", "2026-04-02"),
+                  mode = "percent", out_dir = paste0(out_root, "remaining/"))
+
+# SWE in mm on the latest day, Liard only
+map_swe_remaining(nc, mode = "swe", basin_name = "Liard Basin")
+
+# Liard and Nahanni averages
+rem <- swe_remaining(nc, target_date = "2026-06-09", mode = "swe")
+basin_average(rem, c("Liard Basin", "Nahanni Basin"), value = "value")
+```
+
+The files are saved as
+`map_MRB_snow_<mode>_<YYYYMMDD>.html/.png/_value.csv`.
+
+## 5. Email
+
+The `.png` and `.html` are sent through Outlook with
+`freshet::send_outlook_email()`. If together they are larger than
+`max_attach_mb` (15 MB), only the `.png` is attached and the email gives
+the folder path.
+
+```{r email}
+freshet::send_outlook_email(
+  to          = c("nwtwaters@gov.nt.ca"),
+  subject     = paste0("Mackenzie River Basin SWE maps status - ", w$map_label, " 2026"),
+  html_body   = "<p>ERA5-Land SWE, Mackenzie River Basin, % of the 1995-2025 normal.</p>",
+  attachments = c(png_file, html_file)
+)
+```
+
+When run from the batch file, a failed email makes the script exit with
+status 1, so Task Scheduler records the failure.

@@ -1,0 +1,177 @@
+---
+title: "Updating the NWT climate dataset"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Updating the NWT climate dataset}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r setup, include = FALSE}
+# The workflow downloads from ECCC and rewrites large local .rds files,
+# so code is shown but not run here.
+knitr::opts_chunk$set(eval = FALSE, collapse = TRUE, comment = "#>")
+```
+
+This vignette follows `Workflows/1_Bulletin_Update_Climate.R`, the first
+step of the NWT monthly water bulletin. It brings the merged ECCC climate
+dataset up to date in four steps:
+
+```
+update()  ->  filter()  ->  stitch()  ->  nt_merge()
+download      remove        join station  gap-fill from backup stations,
+new ECCC      known bad     records end   save the final merged dataset
+data          data          to end
+```
+
+The merged file it writes, `ECCC_Climate_Data_Merged.rds`, is what the
+**hydroclim** climate plots (`2_Bulletin_Climate.R`) and the **freshet**
+temperature and degree-day plots read. Runtime is about 10-15 minutes.
+
+| Run by | When |
+|---|---|
+| `Run_1_2_3_Monthly_Bulletin.bat` | Before the monthly bulletin (scripts 1 -> 2 -> 3) |
+| `Run_1_5_Freshet_Bulletin.bat` | Before each break-up bulletin (scripts 1 -> 5) |
+| By hand | `Rscript 1_Bulletin_Update_Climate.R`, or Ctrl+Shift+S in RStudio |
+
+## 1. Setup
+
+All files live in the `data-raw/` folder of the nwtclimate package. The
+path must end with `/`. File names are given without the extension.
+
+```{r paths}
+library(nwtclimate)
+
+user <- paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/")
+data_path <- paste0(user, "NWT_Waters_Scripts/Packages/nwtclimate_Pkg/data-raw/")
+
+original_data <- "ECCC_Climate_Data"
+updated_data  <- paste0(original_data, "_Updated")
+filtered_data <- paste0(original_data, "_Filtered")
+stitched_data <- paste0(original_data, "_Stitched")
+merged_data   <- paste0(original_data, "_Merged")
+
+# The master file must already exist: update() appends to it
+stopifnot(file.exists(paste0(data_path, updated_data, ".rds")))
+```
+
+> `update()`, `filter()` and `merge()` share their names with base,
+> stats and dplyr functions. Always call them as `nwtclimate::update()`
+> and so on, so the right one runs.
+
+## 2. Run the four steps
+
+### Step 1: download new data
+
+`update()` downloads the days since the last update for every ECCC
+station in the dataset (via **weathercan**) and appends them to the master
+file. Input and output are the same file.
+
+```{r update}
+nwtclimate::update(
+  filepath    = data_path,
+  input_file  = updated_data,
+  output_file = updated_data
+)
+```
+
+### Step 2: remove known bad data
+
+```{r filter}
+nwtclimate::filter(
+  filepath    = data_path,
+  input_file  = updated_data,
+  output_file = filtered_data
+)
+```
+
+### Step 3: stitch station records
+
+Communities often had several ECCC stations over time (e.g. an airport
+station replacing a town station). `stitch()` joins them end to end into
+one record per community.
+
+```{r stitch}
+nwtclimate::stitch(
+  filepath    = data_path,
+  input_file  = filtered_data,
+  output_file = stitched_data
+)
+```
+
+### Step 4: gap-fill and save the merged dataset
+
+`nt_merge()` fills gaps in each stitched record from nearby backup
+stations and saves the final dataset, plus one file per site.
+
+```{r merge}
+nwtclimate::nt_merge(
+  filepath          = data_path,
+  stitch_input_file = stitched_data,
+  orig_input_file   = updated_data,
+  output_file       = merged_data
+)
+```
+
+The workflow script wraps each step in a small `step()` helper that
+prints the step name and how long it took, so the batch file log shows
+where time went.
+
+## 3. Check the output
+
+If any step fails silently, the climate plots would use last month's
+data without saying so. The script checks that the merged file was
+rewritten during this run, and stops with an error if it wasn't:
+
+```{r check}
+start_time  <- Sys.time() # set before step 1
+merged_file <- paste0(data_path, merged_data, ".rds")
+
+if (!file.exists(merged_file) || file.mtime(merged_file) < start_time) {
+  stop("The merged climate file was not updated by this run: ", merged_file)
+}
+```
+
+That error makes `Run_1_2_3_Monthly_Bulletin.bat` skip
+`2_Bulletin_Climate.R`. The hydro plots (script 3) don't use climate data
+and run anyway.
+
+## Outputs
+
+In `data_path`:
+
+| File | Written by |
+|---|---|
+| `ECCC_Climate_Data_Updated.rds` | `update()` (master file, appended each run) |
+| `ECCC_Climate_Data_Filtered.rds` | `filter()` |
+| `ECCC_Climate_Data_Stitched.rds` | `stitch()` |
+| `ECCC_Climate_Data_Merged.rds` (+ `.rda`, per-site files) | `nt_merge()` |
+
+These files are large and are not tracked by git (see `.gitignore`).
+
+## Using the merged data
+
+```{r use}
+Master <- readRDS(paste0(data_path, "ECCC_Climate_Data_Merged.rds"))
+
+unique(Master$merged_name) # communities
+unique(Master$station_id)  # stations
+
+# In hydroclim, point the plotting functions at the file once per session:
+hydroclim::hydroclim_set_climate_data(paste0(data_path, "ECCC_Climate_Data_Merged.rds"))
+```
+
+## FTS360 station data
+
+`downloadFTS()` downloads GNWT FTS360 station data as CSV files into the
+working directory. It's called from `2_Bulletin_Climate.R`. Keep the
+login in `.Renviron` as `FTS360_EMAIL` and `FTS360_PASSWORD`, which are
+the defaults:
+
+```{r fts}
+nwtclimate::downloadFTS(
+  start_date  = "2026-10-01T05:00:00Z",
+  end_date    = "2026-11-17T07:00:00Z",
+  output_date = "2026-11-17"
+)
+```

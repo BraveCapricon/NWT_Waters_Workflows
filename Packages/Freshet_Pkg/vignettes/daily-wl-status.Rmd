@@ -1,0 +1,231 @@
+---
+title: "Daily water level status email"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Daily water level status email}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r setup, include = FALSE}
+# The workflow needs HYDAT, the ECCC real-time web service and Outlook,
+# so code is shown but not run here.
+knitr::opts_chunk$set(eval = FALSE, collapse = TRUE, comment = "#>")
+```
+
+This vignette follows `Workflows/4_Daily_WL_Status.R`. It builds water
+level status tables for the Mackenzie River Basin and emails them through
+Outlook. It is independent of the monthly bulletin, and is run daily
+during freshet, by hand or with `Run_4_Daily_WL_Status.bat` from Task
+Scheduler. Runtime is about 5-10 minutes.
+
+Each table has these columns:
+
+| Station (ID) | Current Level | Level 1 Day Ago | Level 3 Days Ago | Level 7 Days Ago | Historical Peak (date) | *last year* Level on the Same Date |
+|---|---|---|---|---|---|---|
+
+Each level is shown with its percentile and range for that calendar
+date, e.g. `3.45 (82nd percentile, Above Average)`, in blue above
+average and red below.
+
+The email has two tables:
+
+1. **Basin summary**: key gauges, 1-2 per main subbasin.
+2. **Detailed status**: every Mackenzie Basin gauge from the monthly
+   bulletin (`3_Bulletin_Hydro.R`), grouped by subbasin.
+
+## 1. Settings
+
+```{r settings}
+library(freshet) # also loads hydroclim and nwtclimate
+
+user      <- paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/")
+out_root  <- paste0(user, "NT_Hydrology/Figures/WL_Status/")
+save_path <- paste0(out_root, Sys.Date())
+
+# Email
+send_email     <- TRUE
+email_to       <- c("nwtwaters@gov.nt.ca") # add more addresses to this vector
+email_cc       <- NULL
+attach_docx    <- TRUE # attach the Word version of the tables
+email_on_error <- TRUE # send a short "FAILED" email if the run stops
+
+include_outside_basin <- FALSE # Dubawnt, Coppermine, Yamba, Point Lake
+
+# Years used for the percentiles and the historical context
+hist_years <- 1999:2023
+
+# "Change since last report" is relative to the last successful run
+last_run_file <- paste0(out_root, "last_run.txt")
+```
+
+Update HYDAT first when a new version is out with
+`tidyhydat::download_hydat()`.
+
+## 2. Stations
+
+The detailed list is grouped by subbasin, in the same order as
+`3_Bulletin_Hydro.R`. When you add or remove a gauge, update both
+scripts.
+
+```{r stations}
+stations_by_subbasin <- list(
+  "Slave River"   = c("07KC001", "07DA001", "07DD001", "07NB001"),
+  "Hay River"     = c("07OB008", "07OB001", "07OB002"),
+  "Taltson River" = c("07QC002", "07QC007", "07QD007"),
+  "Great Slave Lake tributaries" = c("07RD001", "07SA002", "07SC004", "07TA001"),
+  "Yellowknife area" = c("07SB010", "07SB017", "07SB014", "07SB002", "07SB001"),
+  "Liard River"   = c("10EB001", "10ED001", "10ED002"),
+  "Dehcho tributaries" = c("10GA001", "10HA004", "10HB005", "10KB001", "10KC001"),
+  "Great Bear"    = c("10JA002", "10JD002", "10JE002", "10JC003"),
+  "Mackenzie mainstem, Peel and Delta" = c("10FB006", "10GC001", "10KA001", "10LD001",
+                                           "10LA002", "10LC014", "10MC002", "10LC002",
+                                           "10MC003")
+)
+
+# Basin summary: station number = label in the table, moving downstream
+summary_stations <- c(
+  "07NB001" = "Slave River",
+  "07OB001" = "Hay River",
+  "07SB001" = "Great Slave Lake at YK",
+  "10ED001" = "Liard River at Fort Liard",
+  "10ED002" = "Liard River near the mouth",
+  "10GC001" = "Mackenzie mainstem - Ft Simpson",
+  "10KA001" = "Mackenzie mainstem - Norman Wells",
+  "10LD001" = "Mackenzie mainstem at Ft Good Hope",
+  "10JE002" = "Great Bear Lake",
+  "10MC002" = "Peel River above Ft McPherson",
+  "10LC014" = "Mackenzie River at Arctic Red",
+  "10LC002" = "Mackenzie Delta - East Channel (Inuvik)",
+  "10MC003" = "Mackenzie Delta - Peel Channel (Aklavik)"
+)
+
+all_stations <- unique(c(unlist(stations_by_subbasin, use.names = FALSE),
+                         names(summary_stations)))
+```
+
+## 3. Get the data
+
+`WL_status_data()` downloads the real-time and historical data once for
+every station and returns one row per station. Stations that returned
+nothing are listed in the `missing_stations` attribute.
+
+```{r data}
+# Change since the last run; 24 hours ago if there is none or it is > 7 days old
+last_report <- Sys.time() - 24 * 3600
+if (file.exists(last_run_file)) {
+  prev <- as.POSIXct(readLines(last_run_file, n = 1), tz = "America/Edmonton")
+  if (!is.na(prev) && difftime(Sys.time(), prev, units = "days") <= 7) last_report <- prev
+}
+
+wl <- WL_status_data(all_stations, Last_Report = last_report, hist_years = hist_years)
+attr(wl, "missing_stations")
+```
+
+The script then makes two subsets: `wl_detail`, with a `Subbasin`
+column from `stations_by_subbasin`, and `wl_summary`, with the labels
+from `summary_stations`. Subsetting drops the `prev_year` and
+`hist_years` attributes that label the table headers, so copy them back:
+
+```{r subsets}
+wl_summary <- wl[wl$STATION_NUMBER %in% names(summary_stations), ]
+wl_summary$Subbasin <- unname(summary_stations[wl_summary$STATION_NUMBER])
+
+for (a in c("prev_year", "hist_years")) attr(wl_summary, a) <- attr(wl, a)
+```
+
+## 4. Headline
+
+Above the tables, the email lists the stations that are:
+
+- High or above (above the 90th percentile)
+- Low or below (below the 10th percentile)
+- Changed more than 0.5 m in 24 hours
+- Without a reading in the last 24 hours
+- Missing (no data returned)
+
+```{r headline}
+hi    <- wl$Station[wl$Historical_Context %in% c("High", "Very High", "Record High")]
+lo    <- wl$Station[wl$Historical_Context %in% c("Low", "Very Low", "Record Low")]
+big   <- wl$Station[!is.na(wl$Change_24hr) & abs(wl$Change_24hr) > 0.5]
+stale <- wl$Station[is.na(wl$Current_Level)]
+```
+
+## 5. Build the tables
+
+### HTML (the email body)
+
+`WL_status_html()` returns an HTML table with inline styles, so it
+displays correctly in Outlook. `layout = "levels"` gives the columns
+listed at the top of this vignette.
+
+```{r html}
+html_table <- WL_status_html(
+  wl_summary,
+  group_col = "Subbasin",
+  title     = "1. Basin summary",
+  subtitle  = "Key gauges in each main subbasin",
+  footnote  = FALSE,
+  layout    = "levels"
+)
+```
+
+The script pastes the headline and both tables into one HTML page and
+saves it as `WL_Status_<date>_<time>.html`, which opens in any browser.
+
+### Word
+
+`WL_status_flextable()` returns the same table as a flextable for
+**officer**. The detailed table gets one heading 3 per subbasin.
+
+```{r word}
+doc <- officer::read_docx()
+doc <- officer::body_add_par(doc, "1. Basin summary", style = "heading 2")
+doc <- flextable::body_add_flextable(doc, WL_status_flextable(wl_summary, layout = "levels"))
+print(doc, target = file.path(save_path, "WL_Status.docx"))
+```
+
+## 6. Email
+
+`send_outlook_email()` sends through Outlook on this computer, so Outlook
+must be installed and the user logged in. The GNWT network blocks
+outside mail servers, so SMTP packages like emayili and blastula don't
+work.
+
+```{r email}
+send_outlook_email(
+  to          = email_to,
+  cc          = email_cc,
+  subject     = paste0("Water Level Status - Mackenzie Basin - ",
+                       format(Sys.Date(), "%b %d, %Y"),
+                       if (length(hi)) paste0(" (", length(hi), " high)") else ""),
+  html_body   = html,
+  attachments = docx_file
+)
+```
+
+After a successful run the script writes the time to `last_run.txt`,
+which sets the next run's "change since last report".
+
+## Errors
+
+The whole run is wrapped in `tryCatch()`. If it fails and
+`email_on_error = TRUE`, a short `FAILED: Water Level Status` email with
+the error message is sent instead. When run from the batch file, the
+script then exits with status 1 so Task Scheduler records the failure.
+
+## Outputs
+
+In `Documents/NT_Hydrology/Figures/WL_Status/<today>/`:
+
+| File | Contents |
+|---|---|
+| `WL_Status_<date>_<time>.html` | The email body |
+| `WL_Status_<date>_<time>.docx` | The same tables in Word |
+
+## For one-off checks
+
+```{r adhoc}
+# Status table for a few stations, changes over the last 24 hours
+WL_change_table(c("10LC002", "10MC003"), Last_Report = Sys.time() - 24 * 3600)
+```

@@ -1,0 +1,7 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^archive$
+^ERA5$
+^data$
+^\.gitignore$
+^data-raw$

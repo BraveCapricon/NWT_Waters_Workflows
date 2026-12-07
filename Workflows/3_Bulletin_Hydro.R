@@ -13,7 +13,7 @@
 # service only, so it can be run on its own at any time.
 # Years come from hydroclim::bulletin_settings(). Runtime ~10-15 min.
 #
-# Outputs: Documents/NT_Hydrology/Figures/Monthly_Bulletins/<today>/
+# Outputs: Documents/NT_Hydrology/Figures/Monthly_Bulletins/<today>/Hydro Plots/
 # =============================================================================
 
 cat("Starting hydro plots...\n")
@@ -28,8 +28,10 @@ library(hydroclim)
 
 user <- paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/")
 
-# Figures for this bulletin (same folder as 2_Bulletin_Climate.R)
-save_path <- paste0(user, "NT_Hydrology/Figures/Monthly_Bulletins/", Sys.Date())
+# Folder for today's bulletin (same as 2_Bulletin_Climate.R), and the hydro
+# plots subfolder inside it (the plot functions save to `save_path` or to the working directory)
+bulletin_dir <- paste0(user, "NT_Hydrology/Figures/Monthly_Bulletins/", Sys.Date())
+save_path    <- file.path(bulletin_dir, "Hydro Plots")
 
 # What to run
 run_hydro_plots     <- TRUE

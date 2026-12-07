@@ -1,0 +1,54 @@
+Package: snow.nwt
+Type: Package
+Title: Snow Water Equivalent Analysis and Trend Detection
+Version: 0.1.0
+Authors@R: c(
+    person("Emma", "Riley", , "emma_gregory@gov.nt.ca", role = "aut"),
+    person("Maude", "Auclair", role = "ctb"),
+    person("Jad", "Saade", , "nwtwaters@gov.nt.ca", role = c("ctb", "cre")),
+    person("Government of the Northwest Territories", role = "cph",
+           comment = "Water Monitoring and Stewardship Division - Hydrology Section")
+    )
+Description: A comprehensive R package for analyzing snow water equivalent (SWE) data from manual snow surveys and ERA5-Land reanalysis data. The package provides tools for trend analysis using Mann-Kendall tests, autocorrelation detection, spatial mapping, and comparison between observational and reanalysis datasets. Designed for analysis of snow survey data in the Northwest Territories, Canada.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+Depends:
+    R (>= 4.0.0)
+Imports:
+    broom,
+    dplyr,
+    ggplot2,
+    htmltools,
+    htmlwidgets,
+    leaflet,
+    magrittr,
+    mblm,
+    purrr,
+    rlang,
+    sf,
+    stats,
+    terra,
+    tidyr,
+    utils
+Suggests:
+    KrigR,
+    Kendall,
+    trend,
+    modifiedmk,
+    webshot2,
+    lubridate,
+    stringr,
+    sp,
+    spearmanCI,
+    data.table,
+    testthat,
+    knitr,
+    rmarkdown
+Remotes:
+    github::ErikKusch/KrigR
+URL: https://github.com/EmmaGRiley/snow
+BugReports: https://github.com/EmmaGRiley/snow/issues
+Config/roxygen2/version: 8.1.1
+VignetteBuilder: knitr
+RoxygenNote: 7.3.2

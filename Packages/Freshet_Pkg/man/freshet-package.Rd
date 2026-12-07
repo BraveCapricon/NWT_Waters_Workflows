@@ -38,7 +38,19 @@ sourced before calling \code{\link[=generate_spring_breakup_report]{generate_spr
 }
 
 \author{
-\strong{Maintainer}: Jad Saade \email{first.last@example.com}
+\strong{Maintainer}: Jad Saade \email{nwtwaters@gov.nt.ca} [contributor]
+
+Authors:
+\itemize{
+  \item Ryan Connon \email{ryan_connon@gov.nt.ca} (\href{https://orcid.org/0000-0002-2420-3609}{ORCID})
+}
+
+Other contributors:
+\itemize{
+  \item Emma Riley [contributor]
+  \item Maude Auclair [contributor]
+  \item Government of the Northwest Territories (Water Monitoring and Stewardship Division - Hydrology Section) [copyright holder]
+}
 
 }
 \keyword{internal}

@@ -3,11 +3,11 @@ Type: Package
 Title: Stitched and Merged Climate Dataset for the Northwest Territories
 Version: 0.0.1.0
 Authors@R: c(
-    person("Ryan", "Connon", role = "aut"),
-    person("Emma", "Gregory", role = "ctb"),
+    person("Ryan", "Connon", , "ryan_connon@gov.nt.ca", role = "aut",
+           comment = c(ORCID = "0000-0002-2420-3609")),
+    person("Emma", "Riley", role = "ctb"),
     person("Maude", "Auclair", role = "ctb"),
-    person("Jad", "Saade", role = c("ctb", "cre"),
-           email = "nwtwaters@gov.nt.ca"),
+    person("Jad", "Saade", , "nwtwaters@gov.nt.ca", role = c("ctb", "cre")),
     person("Government of the Northwest Territories", role = "cph",
            comment = "Water Monitoring and Stewardship Division - Hydrology Section")
     )
@@ -37,9 +37,12 @@ Imports:
 Suggests:
     odbc,
     readr,
-    readxl
+    readxl,
+    knitr,
+    rmarkdown
 Remotes:
     ropensci/weathercan
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1
+VignetteBuilder: knitr
 RoxygenNote: 7.3.2

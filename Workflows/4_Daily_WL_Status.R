@@ -1,9 +1,19 @@
 # =============================================================================
 # 4. DAILY WATER LEVEL STATUS - MACKENZIE RIVER BASIN
 # =============================================================================
-# Builds the freshet water level status tables (current level, 24 h / 72 h
-# change, change since the last run, percentile range / historical context,
-# historic peak, last year's level) and emails them.
+# Builds the freshet water level status tables and emails them. Columns:
+#   Station (ID) | Current Level | Level 1 Day Ago | Level 3 Days Ago |
+#   Level 7 Days Ago | Historical Peak (date) | <last year> Level on the Same Date
+# Each level is shown with its percentile and range for that calendar date,
+# e.g. "3.45 (82nd percentile, Above Average)", blue above / red below average
+# (freshet::WL_status_html() / WL_status_flextable() with layout = "levels").
+# Percentiles use each station's full period of record up to hist_end (current
+# year - 2); the period and record length are shown under each station name.
+#
+# Summary list at the top of the email: stations by range (well above average
+# ... well below average), stations that changed more than 0.5 m and more than
+# 10/15/20/25/30 percentiles in 24 h (blue = rising, red = falling), stations
+# with no recent reading and stations with no data.
 #
 #   Table 1 - Basin summary: key gauges, 1-2 per main subbasin
 #   Table 2 - Detailed: every Mackenzie Basin gauge from 3_Bulletin_Hydro.R,
@@ -44,15 +54,14 @@ attach_docx <- TRUE # attach the Word version of the tables
 email_on_error <- TRUE # send a short "failed" email if the run stops with an error
 
 # Include the gauges outside the Mackenzie Basin (Dubawnt, Coppermine, ...)?
-include_outside_basin <- FALSE
+include_outside_basin <- TRUE
 
-# Years used for the historical percentiles (Percentile Range / Historical Context)
-hist_years <- 1999:2023
+# Historical percentiles: each station's full period of record, ending
+# hist_end (final HYDAT data are ~2 years behind the current year)
+hist_end <- as.numeric(format(Sys.Date(), "%Y")) - 2
 
-# "Change since last report" = change since the last successful run of this
-# script (saved in last_run.txt). If there is none, or it is more than 7 days
-# old, 24 hours ago is used.
-last_run_file <- paste0(out_root, "last_run.txt")
+# Percentile-change thresholds (24 h) listed at the top of the email
+pct_change_breaks <- c(10, 15, 20, 25, 30)
 
 # 2. STATIONS ------------------------------------------------------------------
 
@@ -155,16 +164,9 @@ docx_file <- file.path(save_path, paste0("WL_Status_", stamp, ".docx"))
 
 run_wl_status <- function() {
 
-  ## 3.1 Last report time -----
-  last_report <- Sys.time() - 24 * 3600
-  if (file.exists(last_run_file)) {
-    prev <- as.POSIXct(readLines(last_run_file, n = 1, warn = FALSE), tz = "America/Edmonton")
-    if (!is.na(prev) && difftime(Sys.time(), prev, units = "days") <= 7) last_report <- prev
-  }
-  cat("Change since last report is relative to:", format(last_report, "%Y-%m-%d %H:%M"), "\n")
-
-  ## 3.2 Data (downloaded once for every station) -----
-  wl <- freshet::WL_status_data(all_stations, Last_Report = last_report, hist_years = hist_years)
+  ## 3.1 Data (downloaded once for every station) -----
+  # hist_years = NULL: percentiles from each station's full record up to hist_end
+  wl <- freshet::WL_status_data(all_stations, hist_years = NULL, hist_end = hist_end)
   missing <- attr(wl, "missing_stations")
 
   subbasin_of <- stack(stations_by_subbasin)
@@ -178,32 +180,75 @@ run_wl_status <- function() {
   wl_summary <- wl_summary[order(match(wl_summary$STATION_NUMBER, names(summary_stations))), ]
 
   # keep the attributes (header labels) after subsetting
-  for (a in c("prev_year", "hist_years")) {
+  for (a in c("prev_year", "hist_years", "hist_end")) {
     attr(wl_detail, a)  <- attr(wl, a)
     attr(wl_summary, a) <- attr(wl, a)
   }
 
-  ## 3.3 Headline numbers -----
-  hi <- wl$Station[wl$Historical_Context %in% c("High", "Very High", "Record High")]
-  lo <- wl$Station[wl$Historical_Context %in% c("Low", "Very Low", "Record Low")]
-  big <- wl$Station[!is.na(wl$Change_24hr) & abs(wl$Change_24hr) > 0.5]
+  ## 3.2 Headline lists -----
+  ctx <- wl$Historical_Context
+  well_above <- wl$Station[ctx %in% c("High", "Very High", "Record High")]
+  above      <- wl$Station[ctx %in% "Above Average"]
+  average    <- wl$Station[ctx %in% "Average"]
+  below      <- wl$Station[ctx %in% "Below Average"]
+  well_below <- wl$Station[ctx %in% c("Low", "Very Low", "Record Low")]
+  big   <- wl$Station[!is.na(wl$Change_24hr) & abs(wl$Change_24hr) > 0.5]
   stale <- wl$Station[is.na(wl$Current_Level)]
 
-  li <- function(label, x) {
-    if (length(x)) paste0("<li><b>", label, " (", length(x), "):</b> ", paste(x, collapse = "; "), "</li>")
-    else paste0("<li><b>", label, ":</b> none</li>")
+  # Stations with no data: name (ID) from HYDAT, ID only if not found
+  missing_lbl <- missing
+  if (length(missing)) {
+    nm <- tryCatch(tidyhydat::hy_stations(station_number = missing), error = function(e) NULL)
+    if (!is.null(nm) && nrow(nm)) {
+      found <- match(missing, nm$STATION_NUMBER)
+      missing_lbl <- ifelse(is.na(found), missing,
+                            paste0(freshet:::title_case_name(nm$STATION_NAME[found]), " (", missing, ")"))
+    }
   }
+
+  # 24 h change in percentile (current percentile - percentile 1 day ago, each
+  # against its own calendar date). Each station is listed once, in the
+  # highest band it reaches: >30, 25-30, 20-25, 15-20, 10-15 percentiles.
+  pct_chg <- wl$Current_Percentile - wl$Percentile_1d_ago
+  pct_band <- findInterval(abs(pct_chg), pct_change_breaks, left.open = TRUE)
+  pct_item <- function(i) {
+    colr <- if (pct_chg[i] > 0) "#1F5FBF" else "#C00000" # blue rising, red falling
+    paste0("<span style='color:", colr, ";'>", htmltools::htmlEscape(wl$Station[i]),
+           " (", sprintf("%+d", as.integer(round(pct_chg[i]))), ")</span>")
+  }
+
+  li <- function(label, x, escape = TRUE) {
+    if (escape) x <- htmltools::htmlEscape(x)
+    if (length(x)) paste0("<li><b>", htmltools::htmlEscape(label), " (", length(x), "):</b> ",
+                          paste(x, collapse = "; "), "</li>")
+    else paste0("<li><b>", htmltools::htmlEscape(label), ":</b> none</li>")
+  }
+  pct_lis <- vapply(rev(seq_along(pct_change_breaks)), function(b) {
+    idx <- which(!is.na(pct_band) & pct_band == b)
+    idx <- idx[order(-abs(pct_chg[idx]))]
+    upper <- if (b < length(pct_change_breaks)) paste0(", up to ", pct_change_breaks[b + 1]) else ""
+    li(paste0("Changed more than ", pct_change_breaks[b], " percentiles in 24 h", upper),
+       vapply(idx, pct_item, character(1)), escape = FALSE)
+  }, character(1))
+
   headline <- paste0(
     "<ul style='font-family:Segoe UI,Arial,sans-serif;font-size:13px;margin:6px 0 14px 0;'>",
-    li("High or above (>90th percentile)", hi),
-    li("Low or below (<10th percentile)", lo),
+    li("Well Above Average (>90th percentile)", well_above),
+    li("Above Average (>75th and <90th percentile)", above),
+    li("Average (between 25th and 75th percentiles)", average),
+    li("Below Average (<25th and >10th percentile)", below),
+    li("Well Below Average (<10th percentile)", well_below),
     li("Changed more than 0.5 m in 24 h", big),
+    paste(pct_lis, collapse = ""),
     li("No reading in the last 24 h", stale),
-    if (length(missing)) li("No data returned", missing) else "",
-    "</ul>"
+    if (length(missing)) li("No data returned", missing_lbl) else "",
+    "</ul>",
+    "<div style='font-family:Segoe UI,Arial,sans-serif;font-size:11px;color:#555;margin:-8px 0 14px 0;'>",
+    "Percentile change: current percentile minus the percentile 1 day ago; ",
+    "<span style='color:#1F5FBF;'>blue = rising</span>, <span style='color:#C00000;'>red = falling</span>.</div>"
   )
 
-  ## 3.4 HTML (email body + saved file) -----
+  ## 3.3 HTML (email body + saved file) -----
   run_time <- format(Sys.time(), "%B %d, %Y %H:%M")
   html <- paste0(
     "<!DOCTYPE html><html><head><meta charset='utf-8'>",
@@ -211,49 +256,48 @@ run_wl_status <- function() {
     "<body style='font-family:Segoe UI,Arial,sans-serif;color:#222;'>",
     "<h2 style='margin:0 0 4px 0;'>Mackenzie River Basin - Water Level Status</h2>",
     "<div style='font-size:13px;color:#555;'>Generated ", run_time,
-    " &middot; change since last report is relative to ", format(last_report, "%b %d %H:%M"),
     " &middot; real-time data are provisional (ECCC/WSC)</div>",
     headline,
     freshet::WL_status_html(wl_summary, group_col = "Subbasin",
                    title = "1. Basin summary", subtitle = "Key gauges in each main subbasin",
-                   footnote = FALSE),
+                   footnote = FALSE, layout = "levels"),
     "<br><br>",
     freshet::WL_status_html(wl_detail, group_col = "Subbasin",
                    title = "2. Detailed status by subbasin",
-                   subtitle = "All Mackenzie Basin gauges in the monthly bulletin"),
+                   subtitle = "All Mackenzie Basin gauges in the monthly bulletin",
+                   layout = "levels"),
     "</body></html>"
   )
   writeLines(enc2utf8(html), html_file, useBytes = TRUE)
   cat("Saved:", html_file, "\n")
 
-  ## 3.5 Word version -----
+  ## 3.4 Word version -----
   doc <- officer::read_docx()
   doc <- officer::body_add_par(doc, paste("Mackenzie River Basin - Water Level Status,", run_time), style = "heading 1")
   doc <- officer::body_add_par(doc, "1. Basin summary", style = "heading 2")
-  doc <- flextable::body_add_flextable(doc, freshet::WL_status_flextable(wl_summary))
+  doc <- flextable::body_add_flextable(doc, freshet::WL_status_flextable(wl_summary, layout = "levels"))
   doc <- officer::body_add_par(doc, "2. Detailed status by subbasin", style = "heading 2")
   for (sb in names(stations_by_subbasin)) {
     part <- wl_detail[wl_detail$Subbasin == sb, ]
     if (!nrow(part)) next
-    attr(part, "prev_year") <- attr(wl, "prev_year"); attr(part, "hist_years") <- attr(wl, "hist_years")
+    for (a in c("prev_year", "hist_years", "hist_end")) attr(part, a) <- attr(wl, a)
     doc <- officer::body_add_par(doc, sb, style = "heading 3")
-    doc <- flextable::body_add_flextable(doc, freshet::WL_status_flextable(part))
+    doc <- flextable::body_add_flextable(doc, freshet::WL_status_flextable(part, layout = "levels"))
   }
   print(doc, target = docx_file)
   cat("Saved:", docx_file, "\n")
 
-  ## 3.6 Email -----
+  ## 3.5 Email -----
   if (send_email) {
     freshet::send_outlook_email(
       to = email_to, cc = email_cc,
       subject = paste0("Water Level Status - Mackenzie Basin - ", format(Sys.Date(), "%b %d, %Y"),
-                       if (length(hi)) paste0(" (", length(hi), " high)") else ""),
+                       if (length(well_above)) paste0(" (", length(well_above), " well above average)") else ""),
       html_body = html,
       attachments = if (attach_docx) docx_file else NULL
     )
   }
 
-  writeLines(format(Sys.time(), "%Y-%m-%d %H:%M:%S"), last_run_file)
   invisible(wl)
 }
 

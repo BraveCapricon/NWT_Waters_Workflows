@@ -4,7 +4,7 @@
 
 # Arguments for testing:
 
-# filepath = "C:/Users/Ryan_Connon/Documents/NT_Hydrology/Climate/ECCC_station_data/"
+# filepath = paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/NT_Hydrology/Climate/ECCC_station_data/")
 # stitch_input_file = "stitched_data/ECCC_Climate_Data_Stitched.rds"
 # orig_input_file = "updated_data/ECCC_Climate_Data_Updated.rds"
 # output_file = "merged_data/ECCC_Climate_Data_Merged.rds"

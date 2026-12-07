@@ -1,0 +1,297 @@
+---
+title: "Spring break-up bulletin"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Spring break-up bulletin}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r setup, include = FALSE}
+# The workflow needs HYDAT, the ECCC real-time web service, the merged
+# climate file, WSC credentials and Outlook, so code is shown but not run here.
+knitr::opts_chunk$set(eval = FALSE, collapse = TRUE, comment = "#>")
+```
+
+This vignette follows `Workflows/5_Freshet_Bulletin.R`. It builds the
+NWT Water Monitoring Bulletin for spring break-up as a Word draft. It's
+run during break-up (roughly April to June), as often as bulletins go
+out.
+
+The draft contains:
+
+- Title and current status
+- Water level summary table
+- One section per river basin: status notes, station map, hydrographs
+  and WSC gauge photos
+- Air temperature plots and ECCC 7-day forecast screenshots
+- Factors to Watch (template wording)
+- Appendix A: river ice imagery (added by hand)
+- Appendix B: 5-minute and 20-year historic level plots
+
+| Run by | What it does |
+|---|---|
+| `Run_1_5_Freshet_Bulletin.bat` | Updates the climate data (`1_Bulletin_Update_Climate.R`), then runs this script |
+| By hand | Run `5_Freshet_Bulletin.R` in RStudio |
+
+The air temperature plots read the merged climate file, so update it
+first. See `vignette("climate-update", package = "nwtclimate")`.
+
+## One-time setup
+
+| Needed for | Setup | Without it |
+|---|---|---|
+| WSC gauge photos | `WSC_USERNAME` and `WSC_PASSWORD` in `.Renviron` (`usethis::edit_r_environ()`) | Photos are skipped |
+| Forecast screenshots | `webshot::install_phantomjs()` | Screenshots are skipped |
+| Emailing the draft | Outlook installed, user logged in | Set `email_draft <- FALSE` |
+
+## 1. What to edit for each bulletin
+
+Only section 1 of the script changes from one bulletin to the next.
+
+### Which basins
+
+The bulletin follows break-up north through the season. List the
+basins that are in this one:
+
+```{r regions}
+library(freshet) # also loads hydroclim and nwtclimate
+
+# Any of: "Slave River and Great Slave Lake", "Hay River", "Liard River",
+#         "Mackenzie River", "Beaufort Delta", "Peel River"
+active_regions <- c("Beaufort Delta", "Peel River")
+
+# Gauges to leave out this time (seasonal gauges not installed yet, broken, ...)
+exclude_stations <- c(
+  "10MC022", # Seasonal: Peel River at Frog Creek
+  "10MA001"  # Peel River above Canyon Creek
+)
+```
+
+### Current status bullets (optional)
+
+`"Overall"` goes at the top of the bulletin, and basin names go in each
+basin's section. Leave the list empty to fill in the Current Status
+headings in Word.
+
+```{r status}
+status_notes <- list(
+  "Overall"        = c("Break-up is under way in the Beaufort Delta."),
+  "Beaufort Delta" = c("Ice moving past Inuvik on May 20.", "Levels at Aklavik rising.")
+)
+```
+
+### Dates
+
+```{r dates}
+season_year <- lubridate::year(Sys.Date())
+
+# Air temperature plots: from this date to today
+climate_start_month <- 3
+climate_start_day   <- 1
+climate_hist_years  <- 1991:(season_year - 1) # normal band
+
+# Appendix B plots
+plot_start_month <- "04"
+plot_start_day   <- "01"
+plot_end_month   <- NULL # NULL = one week after today
+plot_end_day     <- NULL
+double_level_n_years <- 20
+
+photo_days_back <- 2 # WSC gauge photos: how many days back
+
+# "Change since last report": NA reads the time of the last bulletin from last_report.txt
+last_report_manual <- NA # e.g. "2027-05-10 14:00:00"
+```
+
+### Y-axis limits for the Appendix B plots (optional)
+
+Leave a station out to use automatic limits, which cover the whole range
+of the data so nothing is cut off. `y_min`/`y_max` set the historic
+(lower) panel and `hr_y_min`/`hr_y_max` the 5-minute (upper) panel.
+`show_max_line` adds a dashed line at the historic maximum.
+
+```{r plot-settings}
+plot_settings <- data.frame(
+  station       = c("07OB008", "07OB001"),
+  y_min         = NA_real_,
+  y_max         = NA_real_,
+  hr_y_min      = c(284, NA),
+  hr_y_max      = c(288, NA),
+  show_max_line = c(TRUE, TRUE)
+)
+```
+
+The script lists, in a comment, the limits used during the 2026 season.
+
+### Extras
+
+```{r extras}
+make_station_status_table <- TRUE # separate Word file; statuses kept by 6_Station_Status.R
+station_status_csv <- "C:/Users/<you>/Documents/NWT_Waters_Scripts/Workflows/data/station_status.csv"
+
+email_draft   <- TRUE
+email_to      <- c("nwtwaters@gov.nt.ca")
+max_attach_mb <- 15 # larger drafts: email the file path only
+```
+
+## 2. Regions
+
+Each region has its hydrometric stations, the climate sites for the
+temperature plots and the ECCC forecast pages to screenshot. The
+station lists ship with freshet (see `?station_lists`):
+
+```{r region-def}
+regions <- list(
+  "Beaufort Delta" = list(
+    stations = Beaufort_Delta_List,
+    climate  = c("Inuvik", "Aklavik"),
+    weather  = c("Inuvik"  = "https://weather.gc.ca/en/location/index.html?coords=68.360,-133.725",
+                 "Aklavik" = "https://weather.gc.ca/en/location/index.html?coords=68.222,-135.009")
+  ),
+  "Peel River" = list(
+    stations = Peel_River_list,
+    climate  = c("Fort McPherson"),
+    weather  = c("Fort McPherson" = "https://weather.gc.ca/en/location/index.html?coords=67.440,-134.861")
+  )
+  # ... plus Slave River and Great Slave Lake, Hay River, Liard River, Mackenzie River
+)
+```
+
+The script combines the active regions into three lists and stops if
+`active_regions` names a region that doesn't exist:
+
+```{r combine}
+Hydrometric_List <- setdiff(unique(unlist(lapply(regions[active_regions], `[[`, "stations"))),
+                            exclude_stations)
+Climate_List <- unique(unlist(lapply(regions[active_regions], `[[`, "climate")))
+Weather_URLs <- unlist(unname(lapply(regions[active_regions], `[[`, "weather")))
+```
+
+## 3. Paths and options
+
+freshet reads three options, so the plotting functions don't each need
+the paths passed in:
+
+```{r options}
+user         <- paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/")
+breakup_root <- paste0(user, "NT_Hydrology/Figures/Breakup/")
+save_path    <- paste0(breakup_root, season_year, "/", Sys.Date())
+dir.create(save_path, recursive = TRUE, showWarnings = FALSE)
+
+output_path <- file.path(save_path, paste0("Spring_Break_Up_Report_", Sys.Date(), ".docx"))
+
+options(
+  freshet.save_path        = save_path,                                          # plot PNGs
+  freshet.climate_data_dir = paste0(user, "NWT_Waters_Scripts/Packages/nwtclimate_Pkg/data-raw"),
+  freshet.image_dir        = file.path(save_path, "wsc_images")                  # gauge photos
+)
+```
+
+## 4. Build the bulletin
+
+### Station status table
+
+A separate Word file, not part of the bulletin. The statuses come from
+`station_status.csv`, which `6_Station_Status.R` keeps up to date.
+
+```{r station-table}
+generate_station_table(
+  stations    = read_station_status(station_status_csv),
+  output_file = file.path(save_path, "Station_Status.docx")
+)
+```
+
+### The bulletin
+
+`generate_spring_breakup_report()` does all the work. It downloads the
+data, makes every plot, takes the photos and screenshots, and writes the
+Word file from the template in `inst/templates`.
+
+```{r report}
+generate_spring_breakup_report(
+  Hydrometric_List     = Hydrometric_List,
+  output_path          = output_path,
+  Climate_List         = Climate_List,
+  climate_start_month  = climate_start_month,
+  climate_start_day    = climate_start_day,
+  climate_hist_years   = climate_hist_years,
+  plot_start_month     = plot_start_month,
+  plot_start_day       = plot_start_day,
+  plot_end_month       = plot_end_month,
+  plot_end_day         = plot_end_day,
+  double_level_n_years = double_level_n_years,
+  plot_settings        = plot_settings,
+  Weather_URLs         = Weather_URLs,
+  days_back            = photo_days_back,
+  last_report          = last_report,
+  status_notes         = status_notes
+)
+```
+
+After a successful run the script writes the time to `last_report.txt`,
+which sets the next bulletin's "change since last report".
+
+### Email the draft
+
+```{r email}
+size_mb <- file.size(output_path) / 1024^2
+
+send_outlook_email(
+  to          = email_to,
+  subject     = paste0("DRAFT Break-up Bulletin - ", paste(active_regions, collapse = ", ")),
+  html_body   = paste0("<p>The break-up bulletin draft is ready:<br><code>",
+                       normalizePath(output_path), "</code></p>"),
+  attachments = if (size_mb <= max_attach_mb) output_path else NULL
+)
+```
+
+### Finish in Word
+
+- Fill in the Current Status sections (unless `status_notes` covered
+  them).
+- Add Appendix A (river ice imagery).
+- Update the table of contents: right-click, then **Update Field**.
+
+## Outputs
+
+In `Documents/NT_Hydrology/Figures/Breakup/<year>/<date>/`:
+
+| File | Contents |
+|---|---|
+| `Spring_Break_Up_Report_<date>_<time>.docx` | The bulletin draft |
+| `<station>_<date>.png` | Appendix B plots |
+| `Station_Status_<date>_<time>.docx` | Station status table (optional) |
+| `wsc_images/` | WSC gauge photos |
+
+## One-off plots
+
+The functions behind the bulletin can be used on their own. PNGs go to
+`getOption("freshet.save_path")`.
+
+```{r adhoc}
+# Hydrograph for any station, years and window (interactive with plotly::ggplotly())
+hydroclim::hydro_plot_dayofyear("10MC003", "level", title = FALSE,
+                                select_years = c(season_year - 1, season_year),
+                                historic_max = season_year - 2,
+                                start_month = 5, start_day = 1, end_month = 7, end_day = 1,
+                                save = FALSE)
+
+# Real-time 5-minute levels for the last week
+Levels.HighRes2(station_number = "07OB001", start_date = Sys.Date() - 7)
+
+# One Appendix B plot with custom limits and years
+Double_Level_Plot(station_number = "10MC003",
+                  select_years = c(2013, 2021, season_year - 1, season_year),
+                  start_month = "04", start_day = "15", end_month = "06", end_day = "15",
+                  legend_position = "right", hr_y_min = 9.5, hr_y_max = 16)
+
+# Air temperature for one community
+Temps(site = "Fort McPherson", variable = "mean", start_month = 4, start_day = 1,
+      end_month = lubridate::month(Sys.Date()), end_day = lubridate::day(Sys.Date()),
+      ymin = -30, ymax = 30)
+
+# Cumulative degree days of freezing
+clim_plot_cddf(site = "Hay River", select_year = season_year,
+               start_year = 1951, end_year = season_year)
+```

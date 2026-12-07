@@ -351,7 +351,7 @@ clim_plot_cddt <- function(
 #' cumulative CDDT at \code{end_date} for every historical year.  Produces a
 #' box plot with one box per community, historical years as jittered grey dots,
 #' and \code{select_year} highlighted as a coloured point — mirroring the
-#' visual style of \code{clim_plot_to_date_working()}.
+#' visual style of \code{clim_plot_to_date()}.
 #'
 #' @param sites                Character vector. Community/site names.
 #' @param select_year          Numeric. Season year to highlight on the plot.
@@ -526,7 +526,7 @@ cddt_plot_communities <- function(
 # Examples -----
 
 # # Load hydroclim package first (adjust path as needed):
-# devtools::load_all("C:/Users/jad_saade/Documents/R_Scripts/Packages/hydroclim")
+# devtools::load_all(paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/R_Scripts/Packages/hydroclim"))
 #
 # # ---- Calculate CDDT (returns daily cumulative tibble per year) -------------
 # cddt_daily <- clim_calc_cddt(

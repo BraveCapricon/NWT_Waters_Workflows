@@ -115,7 +115,7 @@ df_locations <- data.frame(location = locations,
 
 # Station operators
 
-# ECCC <- read.csv("C:/Users/Ryan_Connon/Documents/NT_Hydrology/Climate/MSC-AWS_Station Metadata_NWT_02-07-2023.csv")[,3]
+# ECCC <- read.csv(paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/NT_Hydrology/Climate/MSC-AWS_Station Metadata_NWT_02-07-2023.csv"))[,3]
 
 # NAVCAN <- c(
 #   52780, # Fort Simpson
@@ -218,7 +218,7 @@ waterssites = c("Blueberry",
 
 
 ############################################################################################
-# Column names for daily ECCC data (used by StationMerge())
+# Column names for daily ECCC data
 
 names_ECCC_daily <- c(
   "station_name",

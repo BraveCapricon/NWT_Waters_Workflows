@@ -23,10 +23,14 @@ WL_status_data(
 }
 \value{
 A data frame with one row per station that returned data
-(\code{STATION_NUMBER}, \code{Station}, \code{Current_Level}, \code{Change_24hr},
+(\code{STATION_NUMBER}, \code{Station}, \code{Current_Level}, \code{Current_Percentile}
+(0-100, percentile of the current level among \code{hist_years} for today's
+day of year; NA with fewer than 6 years), \code{Change_24hr},
 \code{Change_72hr}, \code{Change_since_last_report}, \code{Percentile_Range},
 \code{Historical_Context}, \code{peak_value}, \code{peak_date}, \code{Level_prev_year},
-\code{Last_Reading_Time}). Attributes \code{prev_year}, \code{hist_years} and
+\code{Last_Reading_Time}, and for 1, 3 and 7 days ago \code{Level_1d_ago},
+\code{Percentile_1d_ago}, \code{Context_1d_ago}, \code{Level_3d_ago}, ... \code{Context_7d_ago},
+each compared with the historical values for its own day of year). Attributes \code{prev_year}, \code{hist_years} and
 \code{missing_stations} (stations with no data) are attached.
 }
 \description{

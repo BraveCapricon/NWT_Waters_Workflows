@@ -23,7 +23,7 @@ download <- function(
     timestep = "day", # Character. Timestep of the data, one of "hour", "day", "month"
     start_date = NULL, # Date/Character. The start date of the data in YYYY-MM-DD format. Defaults to start of range.
     end_date = NULL, # Date/Character. The end date of the data in YYYY-MM-DD format. Defaults to end of range.
-    filepath = "C:/Users/Ryan_Connon/Documents/NT_Hydrology/Climate/ECCC_downloaded_data/",
+    filepath = paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/NT_Hydrology/Climate/ECCC_downloaded_data/"),
     filename = "ECCC_Master_Climate_List_Original_Data_", 
     quiet = FALSE # Logical. Suppress all messages
   )

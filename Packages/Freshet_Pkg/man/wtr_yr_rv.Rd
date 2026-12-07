@@ -6,6 +6,22 @@
 \usage{
 wtr_yr_rv(dates, start.month)
 }
+\arguments{
+\item{dates}{A vector of dates (anything \code{\link[=as.POSIXlt]{as.POSIXlt()}} accepts).}
+
+\item{start.month}{Integer month (1-12) the water year starts in, usually
+\code{10} (October) for hydrology.}
+}
+\value{
+A numeric vector of years.
+}
 \description{
-Reverse water year of a date
+The opposite shift to \code{\link[=wtr_yr]{wtr_yr()}}: dates on or after the 1st of
+\code{start.month} get the calendar year \strong{minus 1}, and earlier dates keep
+their calendar year. Note that this is \emph{not} "the year the water year
+starts in": with \code{start.month = 10}, 2026-09-30 gives 2026 but 2026-10-01
+gives 2025.
+}
+\examples{
+wtr_yr_rv(as.Date(c("2026-09-30", "2026-10-01")), start.month = 10) # 2026 2025
 }
