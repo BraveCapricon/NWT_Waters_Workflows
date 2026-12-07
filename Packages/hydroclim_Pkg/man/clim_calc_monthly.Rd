@@ -23,9 +23,25 @@ clim_calc_monthly(
 
 \item{select_year}{Optional extra year to include (e.g. the current year).}
 
-\item{water_year_start}{Integer month (1-12) the water year starts in.}
+\item{water_year_start}{Integer month (1-12) the water year starts in
+(default \code{1}, i.e. calendar years). Sets the \code{WaterYear} and \code{DayofYear}
+columns: \code{DayofYear} counts from day 1 on the 1st of this month.
+A water year is named by the calendar year it \strong{ends} in: with
+\code{water_year_start = 10}, water year 2027 runs 2026-10-01 to 2027-09-30.}
 
-\item{water_year}{Logical. Group by water year (\code{TRUE}) or calendar year.}
+\item{water_year}{Logical. How months are grouped into years, and so what
+the \code{Year} column means:
+\itemize{
+\item \code{TRUE}: by \strong{water year} (starting in \code{water_year_start}). October 2026
+to March 2027 are all \code{Year = 2027}, so one winter stays together.
+\item \code{FALSE}: by \strong{calendar year}. October-December 2026 are \code{Year = 2026}
+and January-March 2027 are \code{Year = 2027}.
+}
+
+Use \code{TRUE} when the months you want cross 1 January (e.g. Oct-Mar), and
+\code{FALSE} when they fall inside one calendar year (e.g. Apr-Sep).
+A water year is named by the calendar year it \strong{ends} in: with
+\code{water_year_start = 10}, water year 2027 runs 2026-10-01 to 2027-09-30.}
 }
 \value{
 A tibble of monthly climate data

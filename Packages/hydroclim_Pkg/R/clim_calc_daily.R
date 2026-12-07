@@ -3,7 +3,11 @@
 #' Returns daily time series values of selected climate data in a tibble suitable to calculate monthly and annual summary data
 #'
 #' @inheritParams clim_compile_daily
-#' @param water_year_start Integer month (1-12) the water year starts in.
+#' @param water_year_start Integer month (1-12) the water year starts in
+#'   (default `1`, i.e. calendar years). Sets the `WaterYear` and `DayofYear`
+#'   columns: `DayofYear` counts from day 1 on the 1st of this month.
+#'   A water year is named by the calendar year it **ends** in: with
+#'   `water_year_start = 10`, water year 2027 runs 2026-10-01 to 2027-09-30.
 #' @return A tibble of daily climate data
 #' @export
 

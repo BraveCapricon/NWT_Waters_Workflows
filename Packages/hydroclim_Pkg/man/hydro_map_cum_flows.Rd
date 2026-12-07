@@ -15,9 +15,11 @@ hydro_map_cum_flows(
   end_date = "2024-08-01",
   months = 5:7,
   max_missing_days = 10,
-  mack_shapefile = "C:/Users/jad_saade/Documents/Shapefiles/MackenzieRiverBasin_FDA.shp",
+  mack_shapefile = paste0("C:/Users/", tolower(Sys.getenv("USERNAME")),
+    "/Documents/Shapefiles/MackenzieRiverBasin_FDA.shp"),
   nwt_shapefile = paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), ".corp",
-    "/Documents/Shapefiles/NWT_Boundary/NWT_ENR_BND_FND.shp")
+    "/Documents/Shapefiles/NWT_Boundary/NWT_ENR_BND_FND.shp"),
+  basemap = basemap_options()
 )
 }
 \arguments{
@@ -34,6 +36,10 @@ hydro_map_cum_flows(
 \item{max_missing_days}{Years with more missing days are set to NA.}
 
 \item{mack_shapefile, nwt_shapefile}{Shapefiles used for clipping.}
+
+\item{basemap}{Background map: one of \code{\link[=basemap_options]{basemap_options()}} (default
+\code{"carto"}, CARTO light without labels, using \code{CARTO_API_KEY} if set).
+The layer switcher still offers OpenStreetMap and Esri imagery.}
 }
 \value{
 A leaflet map. The trend table is attached as attribute

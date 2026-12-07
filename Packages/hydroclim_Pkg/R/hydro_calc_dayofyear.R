@@ -16,6 +16,9 @@
 #'   (post-Bennett Dam regulation).
 #' @param historic_min,historic_max First / last year used for the historic
 #'   statistics (`NA` = whole record).
+#' @param start_date First date of daily data read (passed to
+#'   [hydro_calc_daily()]); default `"1970-01-01"` as before. Use
+#'   `"1900-01-01"` for the full period of record.
 #' @return A tibble of the daily values
 #' @export
 
@@ -27,7 +30,8 @@ hydro_calc_dayofyear <- function(
   water_year_start = 1, # define water year to start in January (Jan 1)
   after_bennett = FALSE,
   historic_min = NA,
-  historic_max = NA
+  historic_max = NA,
+  start_date = "1970-01-01"
 )
 
 {
@@ -41,6 +45,7 @@ hydro_calc_dayofyear <- function(
   data <- hydro_calc_daily(
     station_number = station_number,
     parameter = parameter,
+    start_date = start_date,
     realtime_dl = realtime_dl
   )
 

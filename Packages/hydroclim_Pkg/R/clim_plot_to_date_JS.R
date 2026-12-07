@@ -3,10 +3,10 @@
 # Function to plot climate data to the current date as a boxplot
 
 # NOTE:
-# the function is designed for the start date to be automatically locked to either January 1st (for calendar years) or
-# the first day of the chosen water year (via water_year_start).
-# it is better NOT to set a start date so we dont mess up the water-Year
-# use water_year = True in Jan/Feb/March
+# the start date is always the most recent 1st of the water_year_start month
+# before end_date (e.g. Oct 1 or Apr 1). There is no start date argument.
+# use water_year = TRUE when that window crosses Jan 1 (Jan-Mar bulletins) -
+# see ?clim_plot_to_date
 
 # ---------------------------------------------------------------------------
 # Helper 1: returns "st"/"nd"/"rd"/"th" for a given day number (1, 2, 3, 11, 21...)
@@ -77,9 +77,25 @@ make_ordinal_subtitle <- function(start_date, end_date) {
 #' year up to `end_date`, for one or more communities, highlighting
 #' `select_year`.
 #'
-#' * Oct-Dec: `water_year_start = 10, water_year = FALSE` (Oct 1 to date).
-#' * Jan-Mar: `water_year_start = 10, water_year = TRUE` (water year to date).
-#' * Apr-Sep: `water_year_start = 4, water_year = FALSE` (Apr 1 to date).
+#' The total always starts on the most recent 1st of the `water_year_start`
+#' month before `end_date`, and runs to `end_date`. Every earlier year is
+#' summed over the same days, so all years are compared to the same date.
+#'
+#' **Which `water_year` to use.** It only matters for how the days are
+#' grouped into years, and what `select_year` means:
+#'
+#' | Bulletin month | `water_year_start` | Window | `water_year` | `select_year` |
+#' |---|---|---|---|---|
+#' | Oct-Dec | `10` | Oct 1 to date | `FALSE` | calendar year, e.g. `2026` |
+#' | Jan-Mar | `10` | Oct 1 (last year) to date | `TRUE` | water year, e.g. `2027` |
+#' | Apr-Sep | `4` | Apr 1 to date | `FALSE` | calendar year, e.g. `2026` |
+#'
+#' The rule: use `TRUE` whenever the window crosses 1 January. With `FALSE`,
+#' a window from 1 October to 15 February would be split in two at
+#' 1 January, and each half summed separately. For windows inside one
+#' calendar year both settings give the same totals, and `FALSE` simply lets
+#' `select_year` be the calendar year. [bulletin_settings()] picks these
+#' values for any date.
 #'
 #' @param site Character vector of community names.
 #' @param parameter Character. Climate parameter (see [clim_parameter()]).
@@ -98,7 +114,12 @@ make_ordinal_subtitle <- function(start_date, end_date) {
 #' @param dpi Resolution.
 #' @param file_name File name without extension.
 #' @param extension File extension / device, e.g. `"png"`.
-#' @param water_year Logical. Group by water year (`TRUE`) or calendar year.
+#' @param water_year Logical. `TRUE` sums each year's window by water year,
+#'   so `select_year` is a water year. `FALSE` sums by calendar year, so
+#'   `select_year` is a calendar year. Must be `TRUE` when the window crosses
+#'   1 January (Jan-Mar bulletins with `water_year_start = 10`). See Details.
+#'   A water year is named by the calendar year it **ends** in: with
+#'   `water_year_start = 10`, water year 2027 runs 2026-10-01 to 2027-09-30.
 #' @param title Plot title (default: parameter title).
 #' @param subtitle Plot subtitle (default: auto "Month Day, Year to Month Day, Year").
 #' @return A ggplot2 object of climate data

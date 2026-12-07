@@ -64,7 +64,12 @@ exists (e.g. in the global environment), otherwise the working directory.}
 
 \item{extension}{File extension / device, e.g. \code{"png"}.}
 
-\item{water_year}{Logical. Group by water year (\code{TRUE}) or calendar year.}
+\item{water_year}{Logical. \code{TRUE} sums each year's window by water year,
+so \code{select_year} is a water year. \code{FALSE} sums by calendar year, so
+\code{select_year} is a calendar year. Must be \code{TRUE} when the window crosses
+1 January (Jan-Mar bulletins with \code{water_year_start = 10}). See Details.
+A water year is named by the calendar year it \strong{ends} in: with
+\code{water_year_start = 10}, water year 2027 runs 2026-10-01 to 2027-09-30.}
 
 \item{title}{Plot title (default: parameter title).}
 
@@ -79,9 +84,23 @@ year up to \code{end_date}, for one or more communities, highlighting
 \code{select_year}.
 }
 \details{
-\itemize{
-\item Oct-Dec: \verb{water_year_start = 10, water_year = FALSE} (Oct 1 to date).
-\item Jan-Mar: \verb{water_year_start = 10, water_year = TRUE} (water year to date).
-\item Apr-Sep: \verb{water_year_start = 4, water_year = FALSE} (Apr 1 to date).
+The total always starts on the most recent 1st of the \code{water_year_start}
+month before \code{end_date}, and runs to \code{end_date}. Every earlier year is
+summed over the same days, so all years are compared to the same date.
+
+\strong{Which \code{water_year} to use.} It only matters for how the days are
+grouped into years, and what \code{select_year} means:\tabular{lllll}{
+   Bulletin month \tab \code{water_year_start} \tab Window \tab \code{water_year} \tab \code{select_year} \cr
+   Oct-Dec \tab \code{10} \tab Oct 1 to date \tab \code{FALSE} \tab calendar year, e.g. \code{2026} \cr
+   Jan-Mar \tab \code{10} \tab Oct 1 (last year) to date \tab \code{TRUE} \tab water year, e.g. \code{2027} \cr
+   Apr-Sep \tab \code{4} \tab Apr 1 to date \tab \code{FALSE} \tab calendar year, e.g. \code{2026} \cr
 }
+
+
+The rule: use \code{TRUE} whenever the window crosses 1 January. With \code{FALSE},
+a window from 1 October to 15 February would be split in two at
+1 January, and each half summed separately. For windows inside one
+calendar year both settings give the same totals, and \code{FALSE} simply lets
+\code{select_year} be the calendar year. \code{\link[=bulletin_settings]{bulletin_settings()}} picks these
+values for any date.
 }

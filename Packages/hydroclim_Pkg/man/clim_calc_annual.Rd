@@ -22,7 +22,11 @@ clim_calc_annual(
 
 \item{select_year}{Optional extra year to include (e.g. the current year).}
 
-\item{water_year_start}{Integer month (1-12) the water year starts in.}
+\item{water_year_start}{Integer month (1-12) the water year starts in
+(default \code{1}, i.e. calendar years). Sets the \code{WaterYear} and \code{DayofYear}
+columns: \code{DayofYear} counts from day 1 on the 1st of this month.
+A water year is named by the calendar year it \strong{ends} in: with
+\code{water_year_start = 10}, water year 2027 runs 2026-10-01 to 2027-09-30.}
 }
 \value{
 A tibble of annual climate data

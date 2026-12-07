@@ -20,6 +20,9 @@
 #' @param months Months summed each year (default May-July).
 #' @param max_missing_days Years with more missing days are set to NA.
 #' @param mack_shapefile,nwt_shapefile Shapefiles used for clipping.
+#' @param basemap Background map: one of [basemap_options()] (default
+#'   `"carto"`, CARTO light without labels, using `CARTO_API_KEY` if set).
+#'   The layer switcher still offers OpenStreetMap and Esri imagery.
 #' @return A leaflet map. The trend table is attached as attribute
 #'   `"trend_results"`.
 #' @export
@@ -52,9 +55,10 @@ hydro_map_cum_flows <- function(
     end_date = "2024-08-01",
     months = 5:7,
     max_missing_days = 10,
-    mack_shapefile = "C:/Users/jad_saade/Documents/Shapefiles/MackenzieRiverBasin_FDA.shp",
+    mack_shapefile = paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/Shapefiles/MackenzieRiverBasin_FDA.shp"),
     nwt_shapefile = paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), ".corp",
-                           "/Documents/Shapefiles/NWT_Boundary/NWT_ENR_BND_FND.shp")
+                           "/Documents/Shapefiles/NWT_Boundary/NWT_ENR_BND_FND.shp"),
+    basemap = basemap_options()
 )
 {
 
@@ -172,12 +176,14 @@ trend_sf <- trend_sf %>%
 PerCol <- leaflet::colorFactor(palette = "RdYlBu", trend_sf$Bin)
 
 # Plot interactive map with leaflet
+# Chosen basemap first (shown by default), then two alternatives in the layer switcher
 map <- leaflet::leaflet() %>%
-  leaflet::addProviderTiles(leaflet::providers$OpenStreetMap.Mapnik, group = "Open Street Map") %>%
-  leaflet::addProviderTiles(leaflet::providers$Esri.WorldImagery, group = "ESRI Aerial") %>%
-  leaflet::addProviderTiles(leaflet::providers$CartoDB.PositronNoLabels, group = "CartoDB")  %>%
+  add_basemap(basemap[1], group = basemap[1], borders = FALSE) %>%
+  add_basemap("osm", group = "Open Street Map", borders = FALSE) %>%
+  add_basemap("esri_imagery", group = "ESRI Aerial", borders = FALSE) %>%
+  add_borders() %>% # province/territory borders, shown on every basemap
   leaflet::addLayersControl(
-    baseGroups = c("CartoDB", "Open Street Map", "ESRI Aerial"),
+    baseGroups = c(basemap[1], "Open Street Map", "ESRI Aerial"),
     options = leaflet::layersControlOptions(collapsed = T))
 
 # mark each station appear as a colored circle

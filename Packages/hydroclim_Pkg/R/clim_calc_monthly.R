@@ -3,7 +3,17 @@
 #' Returns monthly values of selected climate data
 #'
 #' @inheritParams clim_calc_daily
-#' @param water_year Logical. Group by water year (`TRUE`) or calendar year.
+#' @param water_year Logical. How months are grouped into years, and so what
+#'   the `Year` column means:
+#'   * `TRUE`: by **water year** (starting in `water_year_start`). October 2026
+#'     to March 2027 are all `Year = 2027`, so one winter stays together.
+#'   * `FALSE`: by **calendar year**. October-December 2026 are `Year = 2026`
+#'     and January-March 2027 are `Year = 2027`.
+#'
+#'   Use `TRUE` when the months you want cross 1 January (e.g. Oct-Mar), and
+#'   `FALSE` when they fall inside one calendar year (e.g. Apr-Sep).
+#'   A water year is named by the calendar year it **ends** in: with
+#'   `water_year_start = 10`, water year 2027 runs 2026-10-01 to 2027-09-30.
 #' @return A tibble of monthly climate data
 #' @export
 

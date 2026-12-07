@@ -7,8 +7,7 @@ Authors@R: c(
            comment = c(ORCID = "0000-0002-2420-3609")),
     person("Emma", "Riley", role = "ctb"),
     person("Maude", "Auclair", role = "ctb"),
-    person("Jad", "Saade", role = c("ctb", "cre"),
-           email = "nwtwaters@gov.nt.ca"),
+    person("Jad", "Saade", , "nwtwaters@gov.nt.ca", role = c("ctb", "cre")),
     person("Government of the Northwest Territories", role = "cph",
            comment = "Water Monitoring and Stewardship Division - Hydrology Section")
     )
@@ -56,4 +55,5 @@ Remotes:
     local::C:/Users/jad_saade/Documents/NWT_Waters_Scripts/Packages/nwtclimate_Pkg
 VignetteBuilder: knitr
 Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.1
 RoxygenNote: 7.3.2

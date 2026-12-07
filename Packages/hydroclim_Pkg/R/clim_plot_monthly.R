@@ -2,14 +2,33 @@
 #'
 #' Returns a boxplot of monthly climate data
 #'
-#' Use `water_year = TRUE` (Oct-Mar window, `select_year` = water year) in
-#' winter and `water_year = FALSE` (Apr-Sep window) in summer.
+#' One box per month for `start_year`-`end_year`, with `select_year` drawn on
+#' top as points. The months shown run from `water_year_start` to
+#' `water_year_end`.
+#'
+#' **Which `water_year` to use.** The bulletin uses two windows, and
+#' [bulletin_settings()] picks the right one for any date:
+#'
+#' | Window | `water_year_start`, `water_year_end` | `water_year` | `select_year` |
+#' |---|---|---|---|
+#' | Winter: Oct-Mar (bulletins Oct-Mar) | `10`, `3` | `TRUE` | the water year, e.g. `2027` for Oct 2026-Mar 2027 |
+#' | Summer: Apr-Sep (bulletins Apr-Sep) | `4`, `9` | `FALSE` | the calendar year, e.g. `2026` |
+#'
+#' The winter window crosses 1 January, so it needs `water_year = TRUE` to
+#' keep October-December and January-March of the same winter together.
+#' With `FALSE`, `select_year = 2026` would highlight January-March 2026
+#' (last winter) next to October-December 2026 (this winter).
 #'
 #' @param site Character. One community name.
 #' @param parameter Character. Climate parameter (see [clim_parameter()]).
 #' @param select_year Year to highlight.
 #' @param water_year_start,water_year_end First / last month shown.
-#' @param water_year Logical. Group by water year?
+#' @param water_year Logical. `TRUE` groups months by water year, so
+#'   `select_year` is a water year. `FALSE` groups them by calendar year.
+#'   Use `TRUE` for windows that cross 1 January (Oct-Mar) and `FALSE` for
+#'   windows inside one calendar year (Apr-Sep). See Details.
+#'   A water year is named by the calendar year it **ends** in: with
+#'   `water_year_start = 10`, water year 2027 runs 2026-10-01 to 2027-09-30.
 #' @param start_year,end_year Historic period.
 #' @param max_missing_days Months with more missing days are dropped.
 #' @param y_min,y_max Optional y-axis limits.
@@ -27,10 +46,10 @@
 # Function to plot monthly climate data as a boxplot
 
 # VERY IMPORTANT
-# 1) Choose Water_Year = True when you are in Oct/Nov/Dec/Jan/Feb/March
-# when you are in the last 3 months of Oct/Nov/Dec, choose Water_year = FALSE
-# so use water_year = T when you are in Jan/Feb/March,
-# use water_year = F when you are in any other month
+# 1) water_year = TRUE for the Oct-Mar winter window (bulletins from October
+# to March, select_year = the water year), water_year = FALSE for the Apr-Sep
+# summer window (select_year = the calendar year). bulletin_settings() works
+# this out for any date - see the help page (?clim_plot_monthly).
 
 
 # 2)to be able to control y_min and y_max in this plot, you should
@@ -45,7 +64,7 @@ clim_plot_monthly <- function(
     select_year,
     water_year_start = 10,
     water_year_end = 3,
-    water_year = TRUE, #make True only when in Jan/Feb/March
+    water_year = TRUE, # TRUE for the Oct-Mar window, FALSE for Apr-Sep
     start_year = 1950,
     end_year = 2025,
     max_missing_days = 3,

@@ -36,7 +36,12 @@ clim_plot_monthly(
 
 \item{water_year_start, water_year_end}{First / last month shown.}
 
-\item{water_year}{Logical. Group by water year?}
+\item{water_year}{Logical. \code{TRUE} groups months by water year, so
+\code{select_year} is a water year. \code{FALSE} groups them by calendar year.
+Use \code{TRUE} for windows that cross 1 January (Oct-Mar) and \code{FALSE} for
+windows inside one calendar year (Apr-Sep). See Details.
+A water year is named by the calendar year it \strong{ends} in: with
+\code{water_year_start = 10}, water year 2027 runs 2026-10-01 to 2027-09-30.}
 
 \item{start_year, end_year}{Historic period.}
 
@@ -66,6 +71,20 @@ A ggplot2 object of monthly climate data
 Returns a boxplot of monthly climate data
 }
 \details{
-Use \code{water_year = TRUE} (Oct-Mar window, \code{select_year} = water year) in
-winter and \code{water_year = FALSE} (Apr-Sep window) in summer.
+One box per month for \code{start_year}-\code{end_year}, with \code{select_year} drawn on
+top as points. The months shown run from \code{water_year_start} to
+\code{water_year_end}.
+
+\strong{Which \code{water_year} to use.} The bulletin uses two windows, and
+\code{\link[=bulletin_settings]{bulletin_settings()}} picks the right one for any date:\tabular{llll}{
+   Window \tab \code{water_year_start}, \code{water_year_end} \tab \code{water_year} \tab \code{select_year} \cr
+   Winter: Oct-Mar (bulletins Oct-Mar) \tab \code{10}, \code{3} \tab \code{TRUE} \tab the water year, e.g. \code{2027} for Oct 2026-Mar 2027 \cr
+   Summer: Apr-Sep (bulletins Apr-Sep) \tab \code{4}, \code{9} \tab \code{FALSE} \tab the calendar year, e.g. \code{2026} \cr
+}
+
+
+The winter window crosses 1 January, so it needs \code{water_year = TRUE} to
+keep October-December and January-March of the same winter together.
+With \code{FALSE}, \code{select_year = 2026} would highlight January-March 2026
+(last winter) next to October-December 2026 (this winter).
 }

@@ -6,18 +6,23 @@
 \usage{
 hydro_map_basin(
   station = "07SB002",
+  basemap = basemap_options(),
   zoom = 2,
   Mack_basin = T,
   NWT_border = T,
-  user = "jad_saade",
+  user = tolower(Sys.getenv("USERNAME")),
   save = T,
   save_path = if (exists("save_path", envir = globalenv())) get("save_path", envir =
     globalenv()) else getwd(),
-  phantomjs_path = "C:/Users/jad_saade/Documents/Modelling/Phantomjs/phantomjs/bin"
+  phantomjs_path = paste0("C:/Users/", tolower(Sys.getenv("USERNAME")),
+    "/Documents/Modelling/Phantomjs/phantomjs/bin")
 )
 }
 \arguments{
 \item{station}{Character. WSC station number.}
+
+\item{basemap}{Background map: one of \code{\link[=basemap_options]{basemap_options()}} (default
+\code{"carto"}, CARTO light without labels, using \code{CARTO_API_KEY} if set).}
 
 \item{zoom}{Zoom used for the PNG snapshot.}
 

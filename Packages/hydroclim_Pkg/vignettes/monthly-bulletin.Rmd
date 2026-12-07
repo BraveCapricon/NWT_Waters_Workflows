@@ -24,9 +24,12 @@ order:
 | Script | Package | What it does | Runtime |
 |------------------|------------------|------------------|------------------|
 | `1_Bulletin_Update_Climate.R` | **nwtclimate** | `update()` -\> `filter()` -\> `stitch()` -\> `nt_merge()` writes `ECCC_Climate_Data_Merged.rds` | \~10-15 min |
-| `2_Bulletin_Climate.R` | **hydroclim** + **nwtclimate** | Station map, monthly boxplots, cumulative precipitation, FTS360 download | \~3-5 min |
+| `2_Bulletin_Climate.R` | **hydroclim** (+ **nwtclimate**, **freshet**) | Station map, monthly boxplots, cumulative precipitation, degree days, daily temperature, FTS360 download | \~3-5 min |
 | `3_Bulletin_Hydro.R` | **hydroclim** | Hydrographs for \~44 stations, Great Slave and Great Bear Lake time series | \~10-15 min |
-| `Run_Bulletin.bat` | | Runs 1 -\> 2 -\> 3 and writes the logs to `logs/<date>_<time>/` | |
+| `Run_1_2_3_Monthly_Bulletin.bat` | | Runs 1 -\> 2 -\> 3 and writes the logs to `logs/<date>_<time>/` | |
+
+This vignette covers scripts 2 and 3. Script 1 has its own vignette in
+the nwtclimate package: `vignette("climate-update", package = "nwtclimate")`.
 
 Script 2 needs the climate data from script 1. Script 3 uses only
 HYDAT and the real-time web service, so it can run on its own at any
@@ -77,34 +80,52 @@ bulletin_settings("2026-11-17")
 
 ## 1. Update the climate data (`1_Bulletin_Update_Climate.R`)
 
-```{r update}
-library(nwtclimate)
-
-data_path <- "C:/Users/<you>/Documents/NWT_Waters_Scripts/Packages/nwtclimate_Pkg/data-raw/"
-
-nwtclimate::update(data_path, "ECCC_Climate_Data_Updated", "ECCC_Climate_Data_Updated")
-nwtclimate::filter(data_path, "ECCC_Climate_Data_Updated", "ECCC_Climate_Data_Filtered")
-nwtclimate::stitch(data_path, "ECCC_Climate_Data_Filtered", "ECCC_Climate_Data_Stitched")
-nwtclimate::nt_merge(data_path, "ECCC_Climate_Data_Stitched", "ECCC_Climate_Data_Updated",
-                     "ECCC_Climate_Data_Merged")
-```
-
-The script stops with an error if the merged file was not rewritten.
-When that happens, `Run_Bulletin.bat` skips script 2 rather than plotting
-old data.
+Script 1 runs `nwtclimate::update()`, `filter()`, `stitch()` and
+`nt_merge()` to write `ECCC_Climate_Data_Merged.rds`. See
+`vignette("climate-update", package = "nwtclimate")`. It stops with an
+error if the merged file was not rewritten. When that happens,
+`Run_1_2_3_Monthly_Bulletin.bat` skips script 2 rather than plotting old
+data.
 
 ## 2. Climate plots (`2_Bulletin_Climate.R`)
+
+### Settings
+
+At the top of the script, one `TRUE`/`FALSE` switch per section lets you
+re-run only part of it. The years and windows all come from
+`bulletin_settings()`:
+
+```{r climate-settings}
+library(nwtclimate) # downloadFTS()
+library(hydroclim)  # keep attached: freshet's degree-day functions call it unqualified
+
+user      <- paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/")
+save_path <- paste0(user, "NT_Hydrology/Figures/Monthly_Bulletins/", Sys.Date())
+
+run_station_map       <- TRUE
+run_monthly_boxplots  <- TRUE
+run_cumulative_precip <- TRUE
+run_degree_days       <- TRUE # CDDF + CDDT, Oct-Sep water year
+run_temp_timeseries   <- TRUE # daily mean temperature, Jan-Dec
+run_fts_download      <- TRUE
+
+s <- bulletin_settings() # or bulletin_settings("2026-07-08") to re-make a past bulletin
+
+dir.create(save_path, recursive = TRUE, showWarnings = FALSE)
+setwd(save_path) # plots and downloadFTS() write to the working directory
+```
+
+The script warns if the climate file is more than 2 days old, which
+usually means script 1 didn't run.
 
 Point hydroclim at the merged climate file. It is read once and cached
 for the session, and it is re-read automatically if the file changes on
 disk.
 
 ```{r climate-file}
-library(hydroclim)
+climate_file <- paste0(user, "NWT_Waters_Scripts/Packages/nwtclimate_Pkg/data-raw/ECCC_Climate_Data_Merged.rds")
 
-hydroclim_set_climate_data(
-  "C:/Users/<you>/Documents/NWT_Waters_Scripts/Packages/nwtclimate_Pkg/data-raw/ECCC_Climate_Data_Merged.rds"
-)
+hydroclim_set_climate_data(climate_file)
 
 communities <- c(
   "Mackenzie", "Peace River", "Fort St John", "High Level", "Fort Chipewyan",
@@ -112,6 +133,42 @@ communities <- c(
   "Yellowknife", "Fort Simpson", "Fort Good Hope", "Norman Wells", "Inuvik",
   "Fort Liard", "Fort McPherson"
 )
+```
+
+Athabasca was dropped on 1 October 2025 because ECCC stopped uploading
+its data.
+
+### Weather station network map
+
+A leaflet map of every station in the merged dataset, coloured by
+precipitation record length (blue = long, red = short). The popup shows
+the record periods, total years and observation days. It is saved as
+`ECCC_weather_network_records_map.html` and also shown in the RStudio
+Viewer when run by hand.
+
+```{r station-map}
+Master <- readRDS(climate_file)
+
+stations <- Master %>%
+  dplyr::group_by(station_name) %>%
+  dplyr::summarise(
+    lat     = dplyr::first(lat[!is.na(lat)]),
+    lon     = dplyr::first(lon[!is.na(lon)]),
+    n_years = dplyr::n_distinct(year[!is.na(total_precip)]),
+    .groups = "drop"
+  ) %>%
+  dplyr::filter(!is.na(lat), !is.na(lon))
+
+pal <- leaflet::colorNumeric("RdYlBu", domain = stations$n_years, reverse = TRUE)
+
+m <- leaflet::leaflet(stations) %>%
+  leaflet::addProviderTiles(leaflet::providers$OpenStreetMap) %>%
+  leaflet::addCircleMarkers(~lon, ~lat, radius = 7, color = "black", weight = 1,
+                            fillColor = ~pal(n_years), fillOpacity = 0.8,
+                            label = ~station_name) %>%
+  leaflet::addLegend(pal = pal, values = ~n_years, title = "Record Length (Years)")
+
+htmlwidgets::saveWidget(m, file.path(save_path, "ECCC_weather_network_records_map.html"))
 ```
 
 ### Monthly boxplots
@@ -199,6 +256,68 @@ Cross-reference AB and BC communities with [ACIS
 the [PCDS portal
 (BC)](https://services.pacificclimate.org/met-data-portal-pcds/app/).
 
+In the script, a small `plot_cum()` helper holds the settings shared by
+the five groups, so each group only gives its sites, title and file
+name. The Hay River Basin plot has `save = FALSE`, so set it to `TRUE`
+if you want it saved.
+
+### Cumulative degree days of freezing and thawing
+
+One CDDF and one CDDT plot per community over the full water year
+(1 October to 30 September), with historic Min-Max, 10-90th and 25-75th
+ribbons. They highlight the last complete water year and the current
+one, whose line stops at yesterday. These functions come from the
+**freshet** package.
+
+```{r degree-days}
+dd_years <- c(s$current_water_year - 1L, s$current_water_year)
+
+freshet::clim_plot_cddf(
+  site = "Yellowknife",
+  select_year = dd_years,
+  start_year = 1951,
+  end_year = s$current_water_year,
+  start_month = 10, start_day = 1,
+  end_month = 9, end_day = 30,
+  truncate_date = s$data_end_date,
+  line_colours = c("dodgerblue", "red4"),
+  save = TRUE,
+  file_name = "Yellowknife_CDDF_Oct-Sep"
+)
+
+# freshet::clim_plot_cddt() takes the same arguments
+```
+
+Missing days count as 0 degree days, so years with gaps plot low.
+
+### Daily mean temperature
+
+The current calendar year to date against the historic daily range
+(1991 to last year). The line colour shows the percentile of each day.
+Reading the climate file once and passing it as `climate_data` saves
+re-reading it for every community.
+
+```{r temps}
+temp_year      <- as.integer(format(s$data_end_date, "%Y"))
+climate_master <- readRDS(climate_file)
+
+p <- freshet::Temps(
+  site = "Yellowknife",
+  variable = "Mean",
+  select_year = temp_year,
+  start_year = 1991,
+  end_year = temp_year - 1,
+  start_month = 1, start_day = 1,
+  end_month = 12, end_day = 31,
+  ymin = -50, ymax = 35, # points outside this range are dropped
+  legend_position = "right",
+  save = FALSE,
+  climate_data = climate_master
+)
+ggplot2::ggsave(file.path(save_path, "Yellowknife_temp_Jan-Dec.png"), p,
+                width = 20, height = 10, units = "cm", dpi = 300)
+```
+
 ### FTS360 station data
 
 `downloadFTS()` is in the **nwtclimate** package (see
@@ -218,31 +337,79 @@ nwtclimate::downloadFTS(
 To keep the password out of your scripts, put `FTS360_EMAIL` and
 `FTS360_PASSWORD` in your `.Renviron` file instead and leave out the
 `email` and `password` arguments. Those are the defaults. Scheduled
-runs of `Run_Bulletin.bat` do it this way.
+runs of `Run_1_2_3_Monthly_Bulletin.bat` do it this way.
 
 ## 3. Hydro plots (`3_Bulletin_Hydro.R`)
+
+Script 3 uses only HYDAT and the ECCC real-time web service, so it can
+run on its own at any time. Update HYDAT first when a new version is
+out:
+
+```{r hydat}
+tidyhydat::download_hydat()
+```
+
+### Station list
+
+The stations are a named vector, listed moving downstream by basin:
+station number = name used in the file name. Add or remove gauges
+here. `4_Daily_WL_Status.R` in the freshet package uses the same list
+grouped by subbasin, so update both.
+
+```{r hydro-sites}
+hydro_sites <- c(
+  # Slave River
+  "07KC001" = "PEACE RIVER AT PEACE POINT [AB]",
+  "07NB001" = "SLAVE RIVER AT FITZGERALD",
+  # Hay River
+  "07OB001" = "HAY RIVER NEAR HAY RIVER",
+  "07OB002" = "GREAT SLAVE LAKE AT HAY RIVER",
+  # ... ~44 stations in total, see the script
+  "10LC002" = "MACKENZIE RIVER (EAST CHANNEL) AT INUVIK"
+)
+
+# Downstream of the Bennett Dam: statistics from 1972 onwards
+post_bennett <- c("07KC001", "07NB001", "07OB002", "07SB001")
+```
+
+### Hydrographs
 
 Each station is plotted against its historic daily statistics (min-max,
 10-90th and 25-75th percentile ribbons, up to `historic_max`). In
 November 2026 the bulletin shows 2025 and 2026, with statistics up to
-2024. Stations downstream of the Bennett Dam (07KC001, 07NB001,
-07OB002, 07SB001) also get a version whose statistics start in 1972.
+2024. The script makes a Level and a Flow plot for every station, with
+`title = FALSE` because the bulletin adds its own captions.
 
 ```{r hydro}
 hydro_plot_dayofyear(
   station_number = "07OB001",
   parameter = "Flow",
-  select_years = c(2025, 2026),
-  historic_max = 2024,
+  title = FALSE,
+  select_years = s$hydro_years,   # c(2025, 2026)
+  historic_max = s$historic_max,  # 2024
   line_colours = c("dodgerblue", "blue4"),
   save = TRUE,
   file_name = "07OB001_HAY RIVER NEAR HAY RIVER_Flow"
 )
-
-# Post-Bennett version
-hydro_plot_dayofyear("07SB001", "Level", select_years = c(2025, 2026),
-                     historic_max = 2024, after_bennett = TRUE, save = FALSE)
 ```
+
+Post-Bennett stations get two versions. The one with statistics from
+1972 is saved as `<ID>_<NAME>_Level.png`, and the full-record one as
+`<ID>_<NAME>_Level_FullRecord.png`:
+
+```{r bennett}
+hydro_plot_dayofyear("07SB001", "Level", title = FALSE,
+                     select_years = s$hydro_years, historic_max = s$historic_max,
+                     save = TRUE, file_name = "07SB001_GREAT SLAVE LAKE AT YELLOWKNIFE BAY_Level_FullRecord")
+
+hydro_plot_dayofyear("07SB001", "Level", title = FALSE,
+                     select_years = s$hydro_years, historic_max = s$historic_max,
+                     after_bennett = TRUE,
+                     save = TRUE, file_name = "07SB001_GREAT SLAVE LAKE AT YELLOWKNIFE BAY_Level")
+```
+
+Level-only stations have no Flow data in HYDAT. The script catches the
+error and prints a SKIP line, which is expected.
 
 ### Great Slave Lake and Great Bear Lake
 
@@ -263,7 +430,7 @@ hydro_plot_timeseries("07OB002", start_date = "1964-01-01", save = FALSE)
 
 ## Running it automatically
 
-`Run_Bulletin.bat` runs the three scripts with `Rscript`. The window
+`Run_1_2_3_Monthly_Bulletin.bat` runs the three scripts with `Rscript`. The window
 shows each step as it starts and finishes (OK or FAILED), any error
 lines, and a final status. Each run's full logs are saved in
 `Workflows/logs/<date>_<time>/`. When run unattended, the scripts draw
@@ -279,7 +446,7 @@ shown.
 
 To schedule it, open **Task Scheduler** -\> **Create Basic Task**.
 Choose a trigger (e.g. monthly), set the action to **Start a program**,
-browse to `Run_Bulletin.bat`, and add the argument `auto` so the window
+browse to `Run_1_2_3_Monthly_Bulletin.bat`, and add the argument `auto` so the window
 doesn't wait for a key press at the end. Tick **Run whether user is
 logged on or not** if needed. It must run as your user, so it can find
 your R library, HYDAT and `.Renviron`.

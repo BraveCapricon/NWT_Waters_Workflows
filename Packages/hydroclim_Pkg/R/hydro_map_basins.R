@@ -25,17 +25,20 @@
 #' @param save_path Folder to save to (default: `save_path` variable if it
 #'   exists, otherwise the working directory).
 #' @param phantomjs_path Folder containing PhantomJS (for webshot).
+#' @param basemap Background map: one of [basemap_options()] (default
+#'   `"carto"`, CARTO light without labels, using `CARTO_API_KEY` if set).
 #' @return A leaflet map.
 #' @export
 hydro_map_basin <- function(
     station = "07SB002",
+    basemap = basemap_options(),
     zoom = 2,
     Mack_basin = T,
     NWT_border = T,
-    user = "jad_saade",
+    user = tolower(Sys.getenv("USERNAME")),
     save = T,
     save_path = if (exists("save_path", envir = globalenv())) get("save_path", envir = globalenv()) else getwd(),
-    phantomjs_path = "C:/Users/jad_saade/Documents/Modelling/Phantomjs/phantomjs/bin"
+    phantomjs_path = paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/Modelling/Phantomjs/phantomjs/bin")
       )
 
 {
@@ -63,7 +66,7 @@ basin <- sf::st_zm(basin)# Remove the z coordinate information to make Leaflet h
 
 # Read in a proper Mackenzie River shapefile (if desired)
 if(Mack_basin == T) {
-  Mack <- sf::st_read("C:/Users/jad_saade/Documents/Shapefiles/MackenzieRiverBasin_FDA.shp",
+  Mack <- sf::st_read(paste0("C:/Users/", tolower(Sys.getenv("USERNAME")), "/Documents/Shapefiles/MackenzieRiverBasin_FDA.shp"),
                       layer = "MackenzieRiverBasin_FDA")
   Mack <- sf::st_transform(Mack, sp::CRS(proj))
   Mack <- sf::st_zm(Mack)
@@ -85,13 +88,7 @@ factpal <- leaflet::colorFactor(viridis::viridis(length(station)), basin$Station
 
 # Create map
 
-map <- leaflet::leaflet() %>%
-  leaflet::addProviderTiles(leaflet::providers$OpenStreetMap.Mapnik, group = "Open Street Map") %>%
-  leaflet::addProviderTiles(leaflet::providers$Esri.WorldImagery, group = "ESRI Aerial") %>%
-  leaflet::addProviderTiles(leaflet::providers$CartoDB.PositronNoLabels, group = "CartoDB")  #%>%
-  # leaflet::addLayersControl(
-  #   baseGroups = c("CartoDB", "Open Street Map", "ESRI Aerial"),
-  #   options = leaflet::layersControlOptions(collapsed = T))
+map <- add_basemap(leaflet::leaflet(), basemap) # see basemap_options()
 
 map <- map %>%
   leaflet::addPolygons(data = basin, color = "darkgrey", weight = 2, opacity = 0.5, fillOpacity = 0.2, group = "Basin") %>% #ER: I changed ~factpal(station) to "darkgrey" for the color argument here
